@@ -207,6 +207,34 @@ function Cartao({ p, c, ent, abrir, aberto, show }: { p: Pedido; c: (typeof COLU
         ))}
       </ul>
       {p.nota && <p className="mt-2 rounded-lg bg-grafite px-2.5 py-1.5 text-[13px] text-mostarda">Obs.: {p.nota}</p>}
+      {p.pedidoCancelamento !== undefined && (
+        <div className="mt-2 rounded-lg border border-[#e8846f] bg-[#e8846f]/10 px-2.5 py-2 text-[13px]">
+          <p>
+            <b className="text-[#e8846f]">O cliente pediu para cancelar.</b>
+            {p.pedidoCancelamento ? ` Motivo: ${p.pedidoCancelamento}` : ""}
+          </p>
+          <div className="mt-2 flex gap-1.5">
+            <button
+              onClick={async () => {
+                const r = await d.acoes.responderCancelamento(p.num, true);
+                show(r ?? `#${p.num} cancelado. O cliente já vê na tela dele.`);
+              }}
+              className="flex-1 rounded-full bg-[#e8846f] py-1.5 font-bold text-carvao"
+            >
+              Cancelar pedido
+            </button>
+            <button
+              onClick={async () => {
+                const r = await d.acoes.responderCancelamento(p.num, false);
+                show(r ?? `#${p.num}: o cliente foi avisado que o pedido segue.`);
+              }}
+              className="flex-1 rounded-full border border-linha py-1.5 font-semibold"
+            >
+              Recusar
+            </button>
+          </div>
+        </div>
+      )}
       {p.forma === "dinheiro" && !p.pago && p.troco != null && p.troco > 0 && (
         <p className="mt-2 rounded-lg bg-mostarda/15 px-2.5 py-1.5 text-[14px] font-semibold text-mostarda">
           Troco para {brl(p.troco)}: levar {brl(Math.max(0, p.troco - p.total))}
@@ -396,6 +424,64 @@ function Cartao({ p, c, ent, abrir, aberto, show }: { p: Pedido; c: (typeof COLU
   );
 }
 
+/* ---------- Pix a devolver: pedidos cancelados que já tinham pago (ou podem ter pago) no Pix ---------- */
+type Estorno = { id: string; numero: number; total: number; estorno_status: "pendente" | "verificar" | "falhou"; estorno_valor: number | null; customers: { nome: string; telefone: string } | null };
+function EstornosPendentes({ show }: { show: (m: string) => void }) {
+  const d = useDados();
+  const [lista, setLista] = useState<Estorno[]>([]);
+  const carregar = async () => {
+    if (!supabase || !d.loja.id) return;
+    const desde = new Date(Date.now() - 7 * 864e5).toISOString();
+    const { data } = await supabase.from("orders").select("id,numero,total,estorno_status,estorno_valor,customers(nome,telefone)").eq("store_id", d.loja.id).eq("status", "cancelado").in("estorno_status", ["pendente", "verificar", "falhou"]).gte("created_at", desde).order("created_at", { ascending: false });
+    setLista(((data ?? []) as unknown as Estorno[]).map((x) => ({ ...x, total: Number(x.total), estorno_valor: x.estorno_valor != null ? Number(x.estorno_valor) : null })));
+  };
+  useEffect(() => {
+    carregar();
+    const t = setInterval(carregar, 30000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [d.loja.id, d.pedidos.length]);
+  if (!lista.length) return null;
+  async function marcar(e: Estorno, devolveu: boolean) {
+    const { error } = await supabase!.rpc("pedido_estorno_feito", { p_pedido: e.id, p_devolveu: devolveu });
+    if (error) return show(error.message.replace(/^.*?:\s*/, ""));
+    show(devolveu ? `#${e.numero}: o cliente foi avisado da devolução` : `#${e.numero}: sem devolução`);
+    carregar();
+  }
+  return (
+    <section className="mt-5 rounded-2xl border border-[#e8846f] bg-[#e8846f]/10 p-4" aria-label="Pix a devolver">
+      <p className="font-semibold">Pix a devolver ({lista.length})</p>
+      <p className="text-[13px] text-areia">Pedidos cancelados que foram pagos no Pix. Devolva pelo app do banco e marque aqui: o cliente vê na tela dele.</p>
+      <ul className="mt-3 space-y-2">
+        {lista.map((e) => {
+          const tel = e.customers?.telefone?.replace(/\D/g, "");
+          return (
+            <li key={e.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-grafite px-3 py-2 text-[14px]">
+              <span className="flex-1">
+                <b>#{e.numero}</b> · {e.customers?.nome ?? "Cliente"} · <b className="tabular">{brl(e.estorno_valor ?? e.total)}</b>
+                <span className="block text-[12px] text-areia">{e.estorno_status === "verificar" ? "Pix na sua chave sem baixa: confira no banco se caiu" : e.estorno_status === "falhou" ? "O Mercado Pago não devolveu sozinho: devolva pelo app" : "Devolva o Pix para o cliente"}</span>
+              </span>
+              {tel && (
+                <a href={`https://wa.me/55${tel}`} target="_blank" rel="noreferrer" className="rounded-full border border-linha px-3 py-1 text-[13px] font-semibold">
+                  WhatsApp
+                </a>
+              )}
+              {e.estorno_status === "verificar" && (
+                <button onClick={() => marcar(e, false)} className="rounded-full border border-linha px-3 py-1 text-[13px] font-semibold">
+                  Não tinha caído
+                </button>
+              )}
+              <button onClick={() => marcar(e, true)} className="rounded-full bg-manjericao px-3 py-1 text-[13px] font-bold text-carvao">
+                Já devolvi
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 export function Pedidos() {
   const d = useDados();
   const lista = d.pedidos;
@@ -462,6 +548,8 @@ export function Pedidos() {
           </button>
         </div>
       </div>
+
+      <EstornosPendentes show={show} />
 
       <div className="scroll-thin -mx-4 mt-6 flex gap-4 overflow-x-auto px-4 pb-4 md:-mx-8 md:px-8">
         {COLUNAS.map((c) => {

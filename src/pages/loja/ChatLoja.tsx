@@ -7,7 +7,7 @@ import { falarNaLojaReal, ligarPedidoNoChat, useChatLojaReal } from "../../data/
 const SUGESTOES = ["Qual o mais pedido?", "Entregam no meu bairro?", "Que horas fecha?", "Aceita Pix?"];
 
 /** Chat da loja. Com `pedido`, vira a conversa sobre aquele pedido (a equipe responde). */
-export function ChatLoja({ subir, pedido }: { subir: boolean; pedido?: { id: string; numero: number } }) {
+export function ChatLoja({ subir, pedido, cancelar }: { subir: boolean; pedido?: { id: string; numero: number }; cancelar?: { rotulo: string; acao: () => void } }) {
   const [aberto, setAberto] = useState(false);
   const [ligado, setLigado] = useState<string | null>(null);
   const [texto, setTexto] = useState("");
@@ -40,10 +40,7 @@ export function ChatLoja({ subir, pedido }: { subir: boolean; pedido?: { id: str
   return (
     <>
       {!aberto && (
-        <button
-          onClick={() => setAberto(true)}
-          className={`fixed right-4 ${pedido ? "z-50" : "z-30"} flex items-center gap-2 rounded-full bg-brasa px-4 py-3 font-semibold text-carvao shadow-xl transition hover:bg-mostarda sm:right-[calc(50%-224px)] ${subir ? "bottom-24" : "bottom-5"}`}
-        >
+        <button onClick={() => setAberto(true)} className={`fixed right-4 ${pedido ? "z-50" : "z-30"} flex items-center gap-2 rounded-full bg-brasa px-4 py-3 font-semibold text-carvao shadow-xl transition hover:bg-mostarda sm:right-[calc(50%-224px)] ${subir ? "bottom-24" : "bottom-5"}`}>
           <MessageCircle className="h-5 w-5" /> {pedido ? "Falar com a loja" : "Dúvidas?"}
         </button>
       )}
@@ -54,7 +51,9 @@ export function ChatLoja({ subir, pedido }: { subir: boolean; pedido?: { id: str
               <Bot className="h-5 w-5" />
             </span>
             <div className="flex-1">
-              <p className="font-semibold">{pedido ? `Pedido nº ${pedido.numero}` : `${nome || "Atendimento"}`} · {d.loja.nome}</p>
+              <p className="font-semibold">
+                {pedido ? `Pedido nº ${pedido.numero}` : `${nome || "Atendimento"}`} · {d.loja.nome}
+              </p>
               <p className="text-[12px] text-areia">{pedido || conv?.status === "equipe" ? "A equipe da loja responde por aqui" : "Responde na hora"}</p>
             </div>
             <button onClick={() => setAberto(false)} aria-label="Fechar conversa" className="rounded-full p-2 hover:bg-grafite">
@@ -75,6 +74,20 @@ export function ChatLoja({ subir, pedido }: { subir: boolean; pedido?: { id: str
                   {m.texto}
                 </p>
               ),
+            )}
+            {cancelar && msgs.some((m) => m.de === "cliente" && /cancel/i.test(m.texto)) && (
+              <div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-[#efe3d3] px-4 py-3 text-[15px]">
+                <p>Quer cancelar o pedido? Toque aqui:</p>
+                <button
+                  onClick={() => {
+                    setAberto(false);
+                    cancelar.acao();
+                  }}
+                  className="mt-2 rounded-full bg-[#b42318] px-4 py-2 text-[14px] font-semibold text-white"
+                >
+                  {cancelar.rotulo}
+                </button>
+              </div>
             )}
             {digitando && <p className="w-fit rounded-2xl bg-[#efe3d3] px-4 py-2.5 text-[15px] tracking-widest text-[#8f7b6c]">•••</p>}
             <div ref={fim} />

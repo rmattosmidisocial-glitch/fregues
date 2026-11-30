@@ -153,6 +153,17 @@ export type Entrega = {
   pedido_minimo?: number;
   gratis_acima?: number | null;
 };
+/** O que o cliente vê do pedido dele na loja online. */
+export type StatusPublico = {
+  status: StatusPedido;
+  pago: boolean;
+  canceladoPor?: "loja" | "cliente" | null;
+  canceladoMotivo?: string | null;
+  cancelamentoPedido?: boolean;
+  cancelamentoRecusado?: boolean;
+  estorno?: "processando" | "feito" | "falhou" | "pendente" | "verificar" | null;
+  estornoValor?: number | null;
+};
 export type NovoPedido = {
   modo: "entrega" | "retirada";
   cliente: { nome: string; telefone: string; aceita_marketing: boolean };
@@ -358,7 +369,11 @@ type Dados = {
     setAberta: (v: boolean) => Promise<void>;
     resolverEntrega: (coord: [number, number], bairroLocalId: string | null) => Promise<Entrega>;
     fazerPedido: (p: NovoPedido) => Promise<PedidoCriado>;
-    statusPedido: (id: string) => Promise<{ status: StatusPedido; pago: boolean } | null>;
+    statusPedido: (id: string) => Promise<StatusPublico | null>;
+    /** Loja: o cliente cancela (antes da loja aceitar) ou pede o cancelamento (depois). */
+    clienteCancelar: (id: string, motivo: string) => Promise<{ resultado?: "cancelado" | "pedido"; erro?: string }>;
+    /** Painel: responde ao pedido de cancelamento do cliente. */
+    responderCancelamento: (num: number, aceitar: boolean) => Promise<string | null>;
     confirmarPixDemo: (id: string) => Promise<void>;
     /** Loja: o cliente avalia o pedido entregue (devolve "ok" ou o motivo). */
     avaliarPedido: (id: string, nota: number, comentario: string) => Promise<string>;
@@ -591,7 +606,9 @@ export function DadosProvider({ children }: { children: React.ReactNode }) {
       supabase.rpc("pulse_summary", { p_store: storeId }),
       supabase
         .from("orders")
-        .select("id,numero,status,modo,mesa,total,subtotal,taxa_entrega,taxa_embalagem,desconto,servico,couvert,zone_id,pagamento,pago,motoboy,observacao,created_at,endereco,troco_para,canal,pix_na_entrega,customers(nome,telefone),order_items(nome,qtd,unit,escolhas,obs)")
+        .select(
+          "id,numero,status,modo,mesa,total,subtotal,taxa_entrega,taxa_embalagem,desconto,servico,couvert,zone_id,pagamento,pago,motoboy,observacao,created_at,endereco,troco_para,canal,pix_na_entrega,cancelamento_pedido_em,cancelamento_pedido_motivo,customers(nome,telefone),order_items(nome,qtd,unit,escolhas,obs)",
+        )
         .eq("store_id", storeId)
         .gte("created_at", desde)
         .order("created_at", { ascending: false })
@@ -661,6 +678,7 @@ export function DadosProvider({ children }: { children: React.ReactNode }) {
           criadoEm: o.created_at,
           anuncio: o.canal === "Anúncio da Meta",
           pixEntrega: !!o.pix_na_entrega,
+          pedidoCancelamento: o.cancelamento_pedido_em ? (o.cancelamento_pedido_motivo ?? "") : undefined,
           linhas: ((o.order_items as unknown as { nome: string; qtd: number; unit: number; escolhas: unknown[]; obs: string | null }[]) ?? []).map((i) => ({
             qtd: i.qtd,
             nome: i.nome,
@@ -1190,6 +1208,8 @@ export function DadosProvider({ children }: { children: React.ReactNode }) {
         if (supabase && p?.id) {
           const { error } = await supabase.rpc("pedido_cancelar", { p_pedido: p.id, p_motivo: motivo });
           if (error) return error.message.replace(/^.*?:\s*/, "");
+          // Pix pago pelo Mercado Pago: o servidor devolve sozinho
+          chamarServidor("estorno", { order_id: p.id }).catch(() => {});
         }
         setPedidos((l) => l.filter((x) => x.num !== num));
         return null;
@@ -1284,7 +1304,36 @@ export function DadosProvider({ children }: { children: React.ReactNode }) {
       async statusPedido(id) {
         if (!supabase || id.startsWith("demo")) return null;
         const { data } = await supabase.rpc("order_public", { p_id: id });
-        return data ? { status: (data as { status: StatusPedido }).status, pago: (data as { pago: boolean }).pago } : null;
+        if (!data) return null;
+        const x = data as Record<string, unknown>;
+        return {
+          status: x.status as StatusPedido,
+          pago: !!x.pago,
+          canceladoPor: (x.cancelado_por as "loja" | "cliente" | null) ?? null,
+          canceladoMotivo: (x.cancelado_motivo as string | null) ?? null,
+          cancelamentoPedido: !!x.cancelamento_pedido,
+          cancelamentoRecusado: !!x.cancelamento_recusado,
+          estorno: (x.estorno_status as StatusPublico["estorno"]) ?? null,
+          estornoValor: x.estorno_valor != null ? Number(x.estorno_valor) : null,
+        };
+      },
+      async clienteCancelar(id, motivo) {
+        if (!supabase || id.startsWith("demo")) return { resultado: "cancelado" };
+        const { data, error } = await supabase.rpc("cliente_cancelar", { p_id: id, p_motivo: motivo });
+        if (error) return { erro: error.message.replace(/^.*?:\s*/, "") };
+        const r = (data as { resultado: "cancelado" | "pedido" }).resultado;
+        if (r === "cancelado") chamarServidor("estorno", { order_id: id }).catch(() => {});
+        return { resultado: r };
+      },
+      async responderCancelamento(num, aceitar) {
+        const p = pedidos.find((x) => x.num === num);
+        if (supabase && p?.id) {
+          const { error } = await supabase.rpc("pedido_cancelamento_responder", { p_pedido: p.id, p_aceitar: aceitar });
+          if (error) return error.message.replace(/^.*?:\s*/, "");
+          if (aceitar) chamarServidor("estorno", { order_id: p.id }).catch(() => {});
+        }
+        setPedidos((l) => (aceitar ? l.filter((x) => x.num !== num) : l.map((x) => (x.num === num ? { ...x, pedidoCancelamento: undefined } : x))));
+        return null;
       },
       async avaliarPedido(id, nota, comentario) {
         if (!supabase || id.startsWith("demo")) {

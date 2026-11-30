@@ -8,7 +8,7 @@ import { ArrowLeft, Bell, Bike, Check, ChevronRight, Clock, Copy, CreditCard, Mi
 import { brl, type Grupo, type Produto } from "../../data/mock";
 import QRCode from "qrcode";
 import { codigoPix, tipoChave } from "../../lib/pix";
-import { useDados, type Entrega } from "../../data/dados";
+import { useDados, type Entrega, type StatusPublico } from "../../data/dados";
 import { Foto, FOTOS } from "../../components/Foto";
 import type { Feature, Layer } from "../../components/GeoMap";
 
@@ -397,12 +397,38 @@ export function Loja() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pedido, pago, passo]);
 
+  // cancelamento: o que a loja respondeu e o que acontece com o Pix
+  const [canc, setCanc] = useState<StatusPublico | null>(null);
+  const [cancelando, setCancelando] = useState<"" | "confirmar" | "enviando">("");
+  const [erroCanc, setErroCanc] = useState("");
+  useEffect(() => {
+    setCanc(null);
+    setCancelando("");
+    setErroCanc("");
+  }, [pedido?.id]);
+  const cancelado = (canc?.status as string) === "cancelado";
+  async function cancelarPedido() {
+    if (!pedido) return;
+    setCancelando("enviando");
+    setErroCanc("");
+    const r = await d.acoes.clienteCancelar(pedido.id, "");
+    setCancelando("");
+    if (r.erro) return setErroCanc(r.erro);
+    if (d.modo === "demo") return setCanc({ status: "cancelado" as StatusPublico["status"], pago, canceladoPor: "cliente", estorno: pago ? "feito" : null, estornoValor: pedido.total });
+    const s = await d.acoes.statusPedido(pedido.id);
+    if (s) setCanc(s);
+  }
+
   // acompanha o pagamento e o status do pedido no banco
   useEffect(() => {
     if (!pedido || d.modo === "demo") return;
     const t = setInterval(async () => {
       const s = await d.acoes.statusPedido(pedido.id);
       if (!s) return;
+      setCanc((antes) => {
+        if ((s.status as string) === "cancelado" && (antes?.status as string) !== "cancelado") avisar(`${LOJA.nome} · pedido nº ${pedido.numero}`, s.canceladoPor === "loja" ? "A loja cancelou o seu pedido." : "Seu pedido foi cancelado.", location.href);
+        return s;
+      });
       setPago(s.pago);
       const novo = s.status === "pronto" && modo === "retirada" ? 3 : (PASSO[s.status] ?? 1);
       setPasso((antes) => {
@@ -414,8 +440,8 @@ export function Loja() {
         return novo;
       });
       // entregue: fica guardado até o cliente avaliar (some sozinho em 24 h)
-      if ((s.status as string) === "cancelado") salvarPedido(null);
-      else if (s.status === "entregue") {
+      // cancelado ou entregue: fica guardado para o cliente ver (some sozinho em 24 h)
+      if ((s.status as string) === "cancelado" || s.status === "entregue") {
         const g = lerPedidoSalvo();
         if (g && g.id === pedido.id && !g.entregue) salvarPedido({ ...g, entregue: true });
       }
@@ -716,7 +742,14 @@ export function Loja() {
 
       {!etapa && !aberto && <ChatLoja subir={qtdTotal > 0} />}
       {avaliarLink && <AvaliarPeloLink id={avaliarLink} fechar={fecharAvaliarLink} />}
-      {(etapa === "acompanhar" || etapa === "pix") && pedido && <ChatLoja key={pedido.id} subir pedido={{ id: pedido.id, numero: pedido.numero }} />}
+      {(etapa === "acompanhar" || etapa === "pix") && pedido && (
+        <ChatLoja
+          key={pedido.id}
+          subir
+          pedido={{ id: pedido.id, numero: pedido.numero }}
+          cancelar={!cancelado && passo <= 2 && !canc?.cancelamentoPedido && !canc?.cancelamentoRecusado ? { rotulo: passo === 1 ? "Cancelar pedido" : "Pedir cancelamento à loja", acao: () => (setEtapa("acompanhar"), setCancelando("confirmar")) } : undefined}
+        />
+      )}
       {aberto && <SheetProduto p={aberto} fechar={() => setAberto(null)} adicionar={adicionar} />}
 
       {etapa && (
@@ -1042,7 +1075,39 @@ export function Loja() {
                 </div>
               )}
 
-              {etapa === "acompanhar" && (
+              {etapa === "acompanhar" && cancelado && canc && pedido && (
+                <div>
+                  <div className="rounded-2xl bg-[#fbe4e0] p-5 text-[#7a1f14]">
+                    <p className="text-[13px]">Pedido #{pedido.numero}</p>
+                    <p className="font-display text-[26px] font-extrabold leading-tight">{canc.canceladoPor === "loja" ? "A loja cancelou seu pedido" : "Pedido cancelado"}</p>
+                    {canc.canceladoMotivo && canc.canceladoMotivo !== "Cancelado pelo cliente" && <p className="mt-1 text-[14px]">Motivo: {canc.canceladoMotivo}</p>}
+                  </div>
+                  {canc.estorno && (
+                    <p className={`mt-4 rounded-2xl p-4 text-[14px] ${canc.estorno === "feito" ? "bg-[#e3f5e9] text-[#1e6b42]" : "bg-[#f3e8d8] text-[#5a4c41]"}`}>
+                      {canc.estorno === "feito"
+                        ? `Pix de ${brl(canc.estornoValor ?? pedido.total)} devolvido. Confira no app do seu banco.`
+                        : canc.estorno === "processando"
+                          ? `Estamos devolvendo o Pix de ${brl(canc.estornoValor ?? pedido.total)}. O valor volta para a sua conta em instantes.`
+                          : canc.estorno === "verificar"
+                            ? "Se você já pagou o Pix, a loja vai conferir e devolver o valor para você."
+                            : `A loja vai devolver o Pix de ${brl(canc.estornoValor ?? pedido.total)} para você. Esta tela avisa quando for devolvido.`}
+                    </p>
+                  )}
+                  <p className="mt-4 text-[14px] text-[#5a4c41]">Precisa de algo? Fale com a loja pelo botão abaixo.</p>
+                  <button
+                    onClick={() => {
+                      salvarPedido(null);
+                      setPedido(null);
+                      setItens([]);
+                      setEtapa(null);
+                    }}
+                    className="mt-4 w-full rounded-full bg-carvao py-3 font-semibold text-papel"
+                  >
+                    Fazer um novo pedido
+                  </button>
+                </div>
+              )}
+              {etapa === "acompanhar" && !cancelado && (
                 <div>
                   <div className="rounded-2xl bg-carvao p-5 text-papel">
                     <p className="text-[13px] text-areia">Pedido #{pedido?.numero}</p>
@@ -1065,6 +1130,34 @@ export function Loja() {
                         if (lerPedidoSalvo()?.id === pedido.id) salvarPedido(null);
                       }}
                     />
+                  )}
+                  {/* cancelar: sozinho antes da loja aceitar; depois, pede à loja */}
+                  {pedido && passo <= 2 && (
+                    <div className="mt-5">
+                      {canc?.cancelamentoPedido ? (
+                        <p className="rounded-2xl bg-[#f3e8d8] p-4 text-[14px] text-[#5a4c41]">Você pediu para cancelar. Aguardando a resposta da loja.</p>
+                      ) : canc?.cancelamentoRecusado ? (
+                        <p className="rounded-2xl bg-[#f3e8d8] p-4 text-[14px] text-[#5a4c41]">A loja não pôde cancelar: seu pedido já está sendo preparado. Se precisar, fale com a loja pelo chat.</p>
+                      ) : cancelando === "confirmar" ? (
+                        <div className="rounded-2xl border border-[#eadccb] p-4 text-[14px]">
+                          <p className="font-semibold">{passo === 1 ? "Cancelar o pedido?" : "Pedir o cancelamento à loja?"}</p>
+                          <p className="mt-1 text-[#5a4c41]">{passo === 1 ? "A loja ainda não começou. O pedido é cancelado na hora." : "A loja já está preparando. Ela vai responder se ainda dá para cancelar."}</p>
+                          <div className="mt-3 flex gap-2">
+                            <button onClick={cancelarPedido} className="flex-1 rounded-full bg-[#b42318] py-2.5 font-semibold text-white">
+                              {passo === 1 ? "Sim, cancelar" : "Pedir cancelamento"}
+                            </button>
+                            <button onClick={() => setCancelando("")} className="flex-1 rounded-full border border-[#eadccb] py-2.5 font-semibold">
+                              Voltar
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button disabled={cancelando === "enviando"} onClick={() => setCancelando("confirmar")} className="w-full text-[14px] font-semibold text-[#b42318] underline-offset-4 hover:underline">
+                          {cancelando === "enviando" ? "Enviando…" : passo === 1 ? "Cancelar pedido" : "Pedir cancelamento"}
+                        </button>
+                      )}
+                      {erroCanc && <p className="mt-2 text-[13px] font-semibold text-[#b42318]">{erroCanc}</p>}
+                    </div>
                   )}
                   {passo < 4 && <p className="mt-6 rounded-2xl bg-[#e3f5e9] p-4 text-[14px] text-[#1e6b42]">{d.modo === "real" ? "Esta tela atualiza sozinha. Se fechar, é só abrir a loja de novo para voltar ao seu pedido." : "Esta tela atualiza sozinha quando a cozinha muda o status no painel."}</p>}
                   {avisosSuportados() && passo < 4 && (
