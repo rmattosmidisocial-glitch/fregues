@@ -135,7 +135,7 @@ function viaCaixa(p: Pedido, loja: string, cfg: ImpressoraCfg) {
     ${p.nota ? `<div class="obs">OBS: ${esc(p.nota)}</div>` : ""}
     ${sep}${subtotal != null ? par("Subtotal", brl(subtotal)) : ""}${p.modo === "Entrega" ? par("Taxa de entrega", brl(p.taxaEntrega ?? 0)) : ""}${p.taxaEmbalagem ? par("Embalagem", brl(p.taxaEmbalagem)) : ""}${p.servico ? par("Serviço", brl(p.servico)) : ""}${p.couvert ? par("Couvert", brl(p.couvert)) : ""}${p.desconto != null ? par("Desconto", brl(p.desconto)) : ""}${troco ? par("Troco", troco) : ""}
     ${sep}${par(p.pago ? "Total (já pago)" : "Cobrar do Cliente", brl(p.total), "total")}
-    ${sep}<div>Formas de pagamento</div><div class="forte">${esc((NOME_FORMA[p.forma ?? ""] ?? p.pag).toUpperCase())}${p.pago ? " · PAGO" : ""}</div>
+    ${sep}<div>Formas de pagamento</div><div class="forte">${esc((p.pixEntrega ? "Pix na entrega" : (NOME_FORMA[p.forma ?? ""] ?? p.pag)).toUpperCase())}${p.pago ? " · PAGO" : p.pixEntrega ? " · COBRAR NA ENTREGA" : ""}</div>
     ${cfg.rodape ? `${sep}<div class="c">${esc(cfg.rodape)}</div>` : ""}<div class="c peq">Freguês · usefregues.com.br</div>
   </section>`;
 }

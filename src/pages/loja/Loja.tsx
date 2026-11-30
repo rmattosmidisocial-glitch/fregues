@@ -234,13 +234,15 @@ export function Loja() {
   const [saldo, setSaldo] = useState(0);
   // Pix só aparece quando a loja cadastrou a chave dela (na demonstração, sempre)
   const pixPronto = d.modo === "demo" || !!(LOJA.pix_chave && tipoChave(LOJA.pix_chave)) || !!(LOJA.pagamento_online && LOJA.pagamento_online_ok);
-  const [pag, setPag] = useState<"pix" | "maquininha" | "dinheiro">(pixPronto ? "pix" : "maquininha");
+  // Pix na entrega: opcional, só enquanto a loja não cadastra a chave Pix (nem liga o Mercado Pago)
+  const pixEntregaOk = !pixPronto && LOJA.pix_na_entrega === true;
+  const [pag, setPag] = useState<"pix" | "pix_entrega" | "maquininha" | "dinheiro">(pixPronto ? "pix" : "maquininha");
   // forma escolhida deixou de existir (a loja mudou as configurações): pega a primeira que vale
   useEffect(() => {
-    const ok = { pix: pixPronto && LOJA.aceita_pix !== false, maquininha: LOJA.aceita_cartao !== false, dinheiro: LOJA.aceita_dinheiro !== false };
-    if (!ok[pag]) setPag((["pix", "maquininha", "dinheiro"] as const).find((x) => ok[x]) ?? pag);
+    const ok = { pix: pixPronto && LOJA.aceita_pix !== false, pix_entrega: pixEntregaOk, maquininha: LOJA.aceita_cartao !== false, dinheiro: LOJA.aceita_dinheiro !== false };
+    if (!ok[pag]) setPag((["pix", "pix_entrega", "maquininha", "dinheiro"] as const).find((x) => ok[x]) ?? pag);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pixPronto, LOJA.aceita_pix, LOJA.aceita_cartao, LOJA.aceita_dinheiro]);
+  }, [pixPronto, pixEntregaOk, LOJA.aceita_pix, LOJA.aceita_cartao, LOJA.aceita_dinheiro]);
   const [cashback, setCashback] = useState(true);
   const [cupomTxt, setCupomTxt] = useState("");
   const [cupom, setCupom] = useState<{ codigo: string; tipo: string; desconto: number } | null>(null);
@@ -491,7 +493,8 @@ export function Loja() {
       itens: itens.map((i) => ({ product_id: i.p.id, qtd: i.qtd, escolhas: idsDas(i), obs: i.obs })),
       ponto: modo === "entrega" ? { lon: ponto[0], lat: ponto[1] } : undefined,
       endereco: modo === "entrega" ? { rua: endCep ? [rua, endCep.bairro, endCep.cidade].filter(Boolean).join(", ") : rua, numero: num, complemento: ref, ...(endCep ? { cep: endCep.cep } : {}) } : undefined,
-      pagamento: pag === "dinheiro" ? "dinheiro" : pag,
+      pagamento: pag === "pix_entrega" ? "pix" : pag,
+      ...(pag === "pix_entrega" ? { pix_na_entrega: true } : {}),
       usar_cashback: !cupom && podeCashback && cashback,
       ...(cupom ? { cupom: cupom.codigo } : {}),
       ...(pag === "dinheiro" && Number(troco.replace(",", ".")) > 0 ? { troco_para: Number(troco.replace(",", ".")) } : {}),
@@ -955,11 +958,12 @@ export function Loja() {
                   {(
                     [
                       ["pix", "Pix", "Pague agora pelo app do banco", <Wallet key="w" className="h-5 w-5" />],
+                      ["pix_entrega", modo === "entrega" ? "Pix na entrega" : "Pix na retirada", modo === "entrega" ? "Pague o Pix ao receber o pedido" : "Pague o Pix ao retirar o pedido", <Wallet key="we" className="h-5 w-5" />],
                       ["maquininha", modo === "entrega" ? "Cartão na entrega" : "Cartão na retirada", "Crédito ou débito na maquininha", <CreditCard key="c" className="h-5 w-5" />],
                       ["dinheiro", modo === "entrega" ? "Dinheiro na entrega" : "Dinheiro na retirada", modo === "entrega" ? "Pague ao receber. Se precisar, informe o troco" : "Pague ao retirar. Se precisar, informe o troco", <Bike key="b" className="h-5 w-5" />],
                     ] as const
                   )
-                    .filter(([v]) => (v === "pix" ? pixPronto && LOJA.aceita_pix !== false : v === "maquininha" ? LOJA.aceita_cartao !== false : LOJA.aceita_dinheiro !== false))
+                    .filter(([v]) => (v === "pix" ? pixPronto && LOJA.aceita_pix !== false : v === "pix_entrega" ? pixEntregaOk : v === "maquininha" ? LOJA.aceita_cartao !== false : LOJA.aceita_dinheiro !== false))
                     .map(([v, t, ds, i]) => (
                       <label key={v} className={`flex cursor-pointer items-center gap-3 rounded-2xl border p-4 ${pag === v ? "border-carvao bg-white" : "border-[#eadccb]"}`}>
                         <span className="text-brasa-escura">{i}</span>

@@ -99,6 +99,8 @@ export type Loja = typeof M.LOJA & {
   cardapio_horas?: string[];
   pagamento_online?: boolean;
   pagamento_online_ok?: boolean;
+  /** aceita Pix pago na entrega enquanto não cadastra a chave Pix */
+  pix_na_entrega?: boolean;
   /** Pixel da Meta (anúncios no Facebook e Instagram) */
   meta_pixel_id?: string | null;
   /** API de Conversões ligada (token conferido no servidor) */
@@ -158,6 +160,8 @@ export type NovoPedido = {
   ponto?: { lon: number; lat: number };
   endereco?: { rua: string; numero: string; complemento: string };
   pagamento: "pix" | "cartao" | "dinheiro" | "maquininha";
+  /** Pix pago na entrega (loja sem chave Pix cadastrada) */
+  pix_na_entrega?: boolean;
   usar_cashback: boolean;
   avisar_quando_atender?: boolean;
   troco_para?: number;
@@ -264,6 +268,7 @@ type Dados = {
           | "pagamento_online"
           | "pagamento_online_ok"
           | "meta_pixel_id"
+          | "pix_na_entrega"
           | "meta_capi"
           | "whatsapp_ativo"
           | "whatsapp_ok"
@@ -508,7 +513,7 @@ export function DadosProvider({ children }: { children: React.ReactNode }) {
     const { data: s, error } = await supabase
       .from("stores")
       .select(
-        "id,nome,slug,bairro,cidade,lon,lat,nota,avaliacoes,horario,aberta,publicada,demonstracao,pix_chave,pix_nome,pix_cidade,descricao,whatsapp,instagram,logo_url,capa_url,rua,numero,cep,horarios,pausa_ate,extra_min,extra_ate,aceita_pix,aceita_cartao,aceita_dinheiro,entrega_ativa,retirada_ativa,pedido_minimo_geral,taxa_embalagem,cashback_ativo,cashback_percentual,cashback_minimo_uso,cashback_validade_dias,servico_padrao,couvert_padrao,org_id,relatorios_ativo,prejuizo_alerta,cardapios_duplos,cardapio_ativo,cardapio_nomes,cardapio_auto,cardapio_horas,pagamento_online,pagamento_online_ok,meta_pixel_id,meta_capi,whatsapp_ativo,whatsapp_ok,whatsapp_eventos,nfce_ativo,nfce_ok,nfce_automatica,nfce_cnpj,nfce_producao,nfce_ncm,cor_marca,maquininha_ativo,maquininha_provedor,maquininha_aparelhos",
+        "id,nome,slug,bairro,cidade,lon,lat,nota,avaliacoes,horario,aberta,publicada,demonstracao,pix_chave,pix_nome,pix_cidade,descricao,whatsapp,instagram,logo_url,capa_url,rua,numero,cep,horarios,pausa_ate,extra_min,extra_ate,aceita_pix,aceita_cartao,aceita_dinheiro,entrega_ativa,retirada_ativa,pedido_minimo_geral,taxa_embalagem,cashback_ativo,cashback_percentual,cashback_minimo_uso,cashback_validade_dias,servico_padrao,couvert_padrao,org_id,relatorios_ativo,prejuizo_alerta,cardapios_duplos,cardapio_ativo,cardapio_nomes,cardapio_auto,cardapio_horas,pagamento_online,pagamento_online_ok,pix_na_entrega,meta_pixel_id,meta_capi,whatsapp_ativo,whatsapp_ok,whatsapp_eventos,nfce_ativo,nfce_ok,nfce_automatica,nfce_cnpj,nfce_producao,nfce_ncm,cor_marca,maquininha_ativo,maquininha_provedor,maquininha_aparelhos",
       )
       .eq("slug", SLUG)
       .single();
@@ -586,7 +591,7 @@ export function DadosProvider({ children }: { children: React.ReactNode }) {
       supabase.rpc("pulse_summary", { p_store: storeId }),
       supabase
         .from("orders")
-        .select("id,numero,status,modo,mesa,total,subtotal,taxa_entrega,taxa_embalagem,desconto,servico,couvert,zone_id,pagamento,pago,motoboy,observacao,created_at,endereco,troco_para,canal,customers(nome,telefone),order_items(nome,qtd,unit,escolhas,obs)")
+        .select("id,numero,status,modo,mesa,total,subtotal,taxa_entrega,taxa_embalagem,desconto,servico,couvert,zone_id,pagamento,pago,motoboy,observacao,created_at,endereco,troco_para,canal,pix_na_entrega,customers(nome,telefone),order_items(nome,qtd,unit,escolhas,obs)")
         .eq("store_id", storeId)
         .gte("created_at", desde)
         .order("created_at", { ascending: false })
@@ -655,6 +660,7 @@ export function DadosProvider({ children }: { children: React.ReactNode }) {
           forma: o.pagamento,
           criadoEm: o.created_at,
           anuncio: o.canal === "Anúncio da Meta",
+          pixEntrega: !!o.pix_na_entrega,
           linhas: ((o.order_items as unknown as { nome: string; qtd: number; unit: number; escolhas: unknown[]; obs: string | null }[]) ?? []).map((i) => ({
             qtd: i.qtd,
             nome: i.nome,

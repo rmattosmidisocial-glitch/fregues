@@ -450,6 +450,7 @@ function Regras() {
     aceita_pix: L.aceita_pix !== false,
     aceita_cartao: L.aceita_cartao !== false,
     aceita_dinheiro: L.aceita_dinheiro !== false,
+    pix_na_entrega: L.pix_na_entrega === true,
     minimo: L.pedido_minimo_geral ? String(L.pedido_minimo_geral).replace(".", ",") : "",
     embalagem: L.taxa_embalagem ? String(L.taxa_embalagem).replace(".", ",") : "",
   });
@@ -459,7 +460,7 @@ function Regras() {
 
   async function salvar() {
     if (!f.entrega_ativa && !f.retirada_ativa) return setMsg({ ok: false, t: "Deixe pelo menos entrega ou retirada ligada." });
-    if (!f.aceita_pix && !f.aceita_cartao && !f.aceita_dinheiro) return setMsg({ ok: false, t: "Deixe pelo menos uma forma de pagamento ligada." });
+    if (!f.aceita_pix && !f.aceita_cartao && !f.aceita_dinheiro && !f.pix_na_entrega) return setMsg({ ok: false, t: "Deixe pelo menos uma forma de pagamento ligada." });
     const minimo = valor(f.minimo),
       embalagem = valor(f.embalagem);
     if (!Number.isFinite(minimo) || minimo < 0 || !Number.isFinite(embalagem) || embalagem < 0) return setMsg({ ok: false, t: "Use só números nos valores (ex.: 25,00)." });
@@ -469,6 +470,7 @@ function Regras() {
       aceita_pix: f.aceita_pix,
       aceita_cartao: f.aceita_cartao,
       aceita_dinheiro: f.aceita_dinheiro,
+      pix_na_entrega: f.pix_na_entrega,
       pedido_minimo_geral: minimo,
       taxa_embalagem: embalagem,
     });
@@ -492,10 +494,11 @@ function Regras() {
         {chave("retirada_ativa", "Retirada no balcão", "O cliente busca na loja")}
       </div>
       <p className="mt-4 text-[13px] font-semibold text-areia">Formas de pagamento</p>
-      <div className="mt-2 grid gap-2 text-[14px] sm:grid-cols-3">
+      <div className="mt-2 grid gap-2 text-[14px] sm:grid-cols-2">
         {chave("aceita_pix", "Pix pelo site", semChave ? 'Cadastre a chave em "Pix da loja" abaixo' : "Cai direto na sua conta")}
         {chave("aceita_cartao", "Cartão na entrega", "Maquininha na entrega ou retirada")}
         {chave("aceita_dinheiro", "Dinheiro na entrega", "O cliente paga ao receber; se for em dinheiro, informa o troco")}
+        {chave("pix_na_entrega", "Pix na entrega (opcional)", semChave && !(L.pagamento_online && L.pagamento_online_ok) ? "Para quem não quer cadastrar a chave Pix: o cliente paga o Pix ao receber" : "Fica escondido: com a chave Pix cadastrada, o cliente paga o Pix pelo site")}
       </div>
       <div className="mt-4 grid gap-3 text-[14px] sm:grid-cols-2">
         <label className="block font-semibold">

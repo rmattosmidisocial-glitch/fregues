@@ -212,7 +212,12 @@ function Cartao({ p, c, ent, abrir, aberto, show }: { p: Pedido; c: (typeof COLU
           Troco para {brl(p.troco)}: levar {brl(Math.max(0, p.troco - p.total))}
         </p>
       )}
-      {p.forma === "pix" && !p.pago && (
+      {p.forma === "pix" && !p.pago && p.pixEntrega && (
+        <p className="mt-2 rounded-lg bg-mostarda/15 px-2.5 py-1.5 text-[13px] text-mostarda">
+          <b>Pix na entrega:</b> cobrar {brl(p.total)} ao entregar (maquininha ou QR Code da loja).
+        </p>
+      )}
+      {p.forma === "pix" && !p.pago && !p.pixEntrega && (
         <div className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-mostarda/15 px-2.5 py-1.5 text-[13px] text-mostarda">
           <span>
             {d.loja.pagamento_online && d.loja.pagamento_online_ok ? (
@@ -236,7 +241,7 @@ function Cartao({ p, c, ent, abrir, aberto, show }: { p: Pedido; c: (typeof COLU
       )}
       <div className="mt-3 flex items-center justify-between border-t border-linha pt-3 text-[14px]">
         <span className="tabular font-semibold">{brl(p.total)}</span>
-        <span className={p.pago ? "text-manjericao" : "text-mostarda"}>{p.pago ? `${NOME_FORMA[p.forma ?? ""] ?? p.pag} · pago` : `${NOME_FORMA[p.forma ?? ""] ?? p.pag} · a receber`}</span>
+        <span className={p.pago ? "text-manjericao" : "text-mostarda"}>{p.pago ? `${p.pixEntrega ? "Pix na entrega" : (NOME_FORMA[p.forma ?? ""] ?? p.pag)} · pago` : `${p.pixEntrega ? "Pix na entrega" : (NOME_FORMA[p.forma ?? ""] ?? p.pag)} · a receber`}</span>
       </div>
 
       {/* ações de cada etapa */}

@@ -337,6 +337,8 @@ export type Pedido = {
   previsao?: string;
   /** chegou por anúncio da Meta (Facebook ou Instagram) */
   anuncio?: boolean;
+  /** Pix pago na entrega (a loja não cadastrou a chave Pix) */
+  pixEntrega?: boolean;
 };
 
 export const PEDIDOS: Pedido[] = [
