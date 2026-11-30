@@ -2,19 +2,7 @@ import { linkDaLoja } from "../../data/dados";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { geoContains, type GeoPermissibleObjects } from "d3-geo";
 import { ArrowLeft, Check, ChevronRight, Flame, Layers, MapPin, Plus, Search, Trash2, Users } from "lucide-react";
-import {
-  BAIRROS,
-  MUNICIPIOS_COM_BAIRROS,
-  MUNICIPIOS_RJ,
-  GeoMap,
-  bairrosDoMunicipio,
-  centroide,
-  distanciaKm,
-  nomeBairro,
-  vizinhos,
-  type Feature,
-  type Layer,
-} from "../../components/GeoMap";
+import { BAIRROS, MUNICIPIOS_COM_BAIRROS, MUNICIPIOS_RJ, GeoMap, bairrosDoMunicipio, centroide, distanciaKm, nomeBairro, vizinhos, type Feature, type Layer } from "../../components/GeoMap";
 import { brl, type Zona } from "../../data/mock";
 import { SLUG, useDados, type Entrega, type Lead } from "../../data/dados";
 import { buscarCep, localizar } from "../../data/endereco";
@@ -55,15 +43,25 @@ export function MapaAtuacao() {
   const foraDoRaio = (z: Zona, f: Feature) => !!z.raioKm && distBairro(f) > z.raioKm;
   const km = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
   const zonaDoMun = (nome: string) => zonas.find((z) => z.municipios?.includes(COD_MUN[nome]));
+  // bairro que passa do km da zona dele: a parte de fora fica com a cor da próxima zona por km (ou sem entrega)
+  const SEM_ENTREGA = "#2a201a";
+  const cortesDoBairro = (f: Feature) => {
+    const z = zonaDoBairro(f.properties.id);
+    if (!z?.raioKm) return null;
+    const maiores = zonas.filter((x) => x.raioKm && x.raioKm > z.raioKm!).sort((a, b) => a.raioKm! - b.raioKm!);
+    const kms = [z.raioKm, ...maiores.map((x) => x.raioKm!)];
+    return kms.map((k, i) => ({ km: k, cor: maiores[i]?.cor ?? SEM_ENTREGA }));
+  };
   const ativos = zonas.reduce((s, z) => s + z.bairros.length, 0);
   const munInteiros = zonas.reduce((s, z) => s + (z.municipios?.length ?? 0), 0);
 
   const ativosPorMun = useMemo(() => {
     const c: Record<string, number> = {};
-    for (const z of zonas) for (const id of z.bairros) {
-      const b = BAIRROS.find((x) => x.properties.id === id);
-      if (b?.properties.municipio) c[b.properties.municipio] = (c[b.properties.municipio] ?? 0) + 1;
-    }
+    for (const z of zonas)
+      for (const id of z.bairros) {
+        const b = BAIRROS.find((x) => x.properties.id === id);
+        if (b?.properties.municipio) c[b.properties.municipio] = (c[b.properties.municipio] ?? 0) + 1;
+      }
     return c;
   }, [zonas]);
 
@@ -98,7 +96,6 @@ export function MapaAtuacao() {
     return [...escolhidos, ...deFora].map((b) => ({ coord: centroide(b), text: b.properties.nome }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mun, temBairros, fitAtual, ativosPorMun, zonas, DEMANDA, contexto, sel]);
-
 
   const layers: Layer[] = useMemo(() => {
     if (!mun) {
@@ -144,6 +141,7 @@ export function MapaAtuacao() {
           return h ? "#33281f" : "#1c1512";
         },
         opacity: (f) => (zonaDoBairro(f.properties.id) ? 0.85 : zonaPorRaio(f) ? 0.45 : 1),
+        cortes: cortesDoBairro,
         stroke: (f) => (sel?.properties.id === f.properties.id ? "#fff6e9" : "#2a201a"),
         strokeWidth: 0.5,
       },
@@ -158,8 +156,8 @@ export function MapaAtuacao() {
           return h ? "#3d2f27" : "#2a201a";
         },
         opacity: (f) => (zonaDoBairro(f.properties.id) ? 0.92 : zonaPorRaio(f) ? 0.5 : 1),
-        stroke: (f) =>
-          sel?.properties.id === f.properties.id ? "#fff6e9" : demanda && DEMANDA[f.properties.id] && !zonaDoBairro(f.properties.id) ? "#ffc03a" : "#17110e",
+        cortes: cortesDoBairro,
+        stroke: (f) => (sel?.properties.id === f.properties.id ? "#fff6e9" : demanda && DEMANDA[f.properties.id] && !zonaDoBairro(f.properties.id) ? "#ffc03a" : "#17110e"),
         strokeWidth: 1,
       },
     ];
@@ -213,13 +211,7 @@ export function MapaAtuacao() {
           <label className="relative block">
             <span className="sr-only">Buscar município</span>
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fumo" />
-            <input
-              value={busca}
-              onChange={(e) => setBusca(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && sugestoes[0] && abrirMun(sugestoes[0])}
-              placeholder="Buscar município do RJ"
-              className="w-full rounded-full border border-linha bg-forno py-2.5 pl-9 pr-4 text-[15px] placeholder:text-fumo"
-            />
+            <input value={busca} onChange={(e) => setBusca(e.target.value)} onKeyDown={(e) => e.key === "Enter" && sugestoes[0] && abrirMun(sugestoes[0])} placeholder="Buscar município do RJ" className="w-full rounded-full border border-linha bg-forno py-2.5 pl-9 pr-4 text-[15px] placeholder:text-fumo" />
           </label>
           {sugestoes.length > 0 && (
             <ul className="absolute z-20 mt-2 w-full overflow-hidden rounded-2xl border border-linha bg-forno shadow-2xl">
@@ -262,6 +254,7 @@ export function MapaAtuacao() {
             pins={[{ coord: LOJA.coord, kind: "loja" }]}
             mover
             circulos={mun ? zonas.filter((z) => z.raioKm).map((z) => ({ centro: LOJA.coord, raioKm: z.raioKm!, cor: z.cor, rotulo: `${km(z.raioKm!)} km` })) : []}
+            centroCortes={LOJA.coord}
             onClick={(f, layerId) => {
               if (layerId === "mun") abrirMun(f.properties.nome);
               else setSel(f);
@@ -271,13 +264,7 @@ export function MapaAtuacao() {
             ariaLabel={mun ? `Mapa dos bairros de ${mun}` : "Mapa dos municípios do estado do Rio de Janeiro"}
           />
           <div className="pointer-events-none absolute left-4 top-4 max-w-[70%] rounded-xl bg-carvao/85 px-3 py-2 text-[14px] backdrop-blur" aria-live="polite">
-            {hover ? (
-              <b>{hover}</b>
-            ) : mun ? (
-              <span className="text-areia">{temBairros ? `${doMun.length} bairros oficiais · ${ativosPorMun[mun] ?? 0} atendidos` : "Sem bairros oficiais no IBGE"}</span>
-            ) : (
-              <span className="text-areia">Clique em um município</span>
-            )}
+            {hover ? <b>{hover}</b> : mun ? <span className="text-areia">{temBairros ? `${doMun.length} bairros oficiais · ${ativosPorMun[mun] ?? 0} atendidos` : "Sem bairros oficiais no IBGE"}</span> : <span className="text-areia">Clique em um município</span>}
           </div>
           {mun && (
             <div className="absolute right-4 top-4 flex gap-2">
@@ -303,9 +290,15 @@ export function MapaAtuacao() {
           ) : (
             !mun && (
               <div className="absolute bottom-4 left-4 flex flex-wrap gap-x-4 gap-y-1 rounded-xl bg-carvao/85 px-3 py-2 text-[12px] text-areia">
-                <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-brasa" /> Com bairros atendidos</span>
-                <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm border border-linha bg-[#3d2f27]" /> Tem bairros oficiais</span>
-                <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm border border-linha bg-[#1f1814]" /> Sem bairros oficiais</span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-3 w-3 rounded-sm bg-brasa" /> Com bairros atendidos
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-3 w-3 rounded-sm border border-linha bg-[#3d2f27]" /> Tem bairros oficiais
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-3 w-3 rounded-sm border border-linha bg-[#1f1814]" /> Sem bairros oficiais
+                </span>
               </div>
             )
           )}
@@ -339,9 +332,7 @@ export function MapaAtuacao() {
             <section className="rounded-3xl border border-linha bg-grafite p-5">
               <p className="text-[13px] text-areia">Município</p>
               <h2 className="font-display text-[26px] font-extrabold leading-tight">{mun}</h2>
-              <p className="mt-2 text-[14px] leading-relaxed text-areia">
-                A prefeitura de {mun} não tem bairros oficiais na base do IBGE. Você pode atender o município inteiro com uma única regra ou desenhar suas próprias zonas (em breve).
-              </p>
+              <p className="mt-2 text-[14px] leading-relaxed text-areia">A prefeitura de {mun} não tem bairros oficiais na base do IBGE. Você pode atender o município inteiro com uma única regra ou desenhar suas próprias zonas (em breve).</p>
               <p className="mt-4 text-[13px] text-areia">Atender o município inteiro na zona</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 {zonas.map((z) => (
@@ -414,7 +405,10 @@ export function MapaAtuacao() {
                   )}
                   {DEMANDA[sel.properties.id] && (
                     <p className="mt-3 rounded-xl border border-dashed border-mostarda/60 p-3 text-[14px]">
-                      <b className="text-mostarda">{DEMANDA[sel.properties.id]} {DEMANDA[sel.properties.id] === 1 ? "pessoa tentou" : "pessoas tentaram"}</b> pedir daqui nos últimos 30 dias. Ao ativar, você avisa cada uma no WhatsApp com um toque.
+                      <b className="text-mostarda">
+                        {DEMANDA[sel.properties.id]} {DEMANDA[sel.properties.id] === 1 ? "pessoa tentou" : "pessoas tentaram"}
+                      </b>{" "}
+                      pedir daqui nos últimos 30 dias. Ao ativar, você avisa cada uma no WhatsApp com um toque.
                     </p>
                   )}
                   <p className="mt-4 text-[13px] text-areia">Entregar aqui na zona</p>
@@ -558,7 +552,9 @@ function ZonaCard({ id, avisar, setErro }: { id: string; avisar: (t: string) => 
           <input type="color" value={z.cor} onChange={(e) => d.acoes.salvarZona(z.id, { cor: e.target.value })} aria-label={`Cor da zona ${z.nome}`} className="absolute inset-0 cursor-pointer opacity-0" />
         </label>
         <input value={f.nome} onChange={(e) => setF({ ...f, nome: e.target.value })} onBlur={() => salvar("nome")} aria-label="Nome da zona" className="min-w-0 flex-1 bg-transparent font-semibold text-papel outline-none focus:underline" />
-        <span className="shrink-0 text-[12px] text-areia">{qtd} {qtd === 1 ? "área" : "áreas"}</span>
+        <span className="shrink-0 text-[12px] text-areia">
+          {qtd} {qtd === 1 ? "área" : "áreas"}
+        </span>
       </div>
       <div className="mt-2 grid grid-cols-3 gap-2 text-[12px] text-areia">
         {inp("taxa", "Taxa (R$)")}
@@ -570,7 +566,7 @@ function ZonaCard({ id, avisar, setErro }: { id: string; avisar: (t: string) => 
         <div className="col-span-3 -mt-1 text-[11px] leading-snug">
           {z.raioKm ? (
             <>
-              Marca os bairros até {z.raioKm.toLocaleString("pt-BR")} km do restaurante (linha reta). Bairro mais longe não entra.{" "}
+              Marca os bairros até {z.raioKm.toLocaleString("pt-BR")} km do restaurante (linha reta). Se um bairro passa do km, a parte de fora paga a próxima zona.{" "}
               <button type="button" onClick={() => preencher(z.raioKm!)} className="font-semibold underline">
                 Marcar de novo
               </button>
@@ -621,17 +617,14 @@ function QuemPediu({ bairroId, bairro, atende }: { bairroId: string; bairro: str
   }, [bairroId]);
   if (!lista || lista.length === 0) return null;
   const link = linkDaLoja(SLUG);
-  const msg = (l: Lead) =>
-    `Oi${l.nome ? `, ${l.nome.split(" ")[0]}` : ""}! Aqui é da ${d.loja.nome}. Você pediu para avisar: agora entregamos em ${bairro}! 🎉 Faça seu pedido por aqui: ${link}`;
+  const msg = (l: Lead) => `Oi${l.nome ? `, ${l.nome.split(" ")[0]}` : ""}! Aqui é da ${d.loja.nome}. Você pediu para avisar: agora entregamos em ${bairro}! 🎉 Faça seu pedido por aqui: ${link}`;
   const falta = lista.filter((l) => !l.avisadoEm).length;
   return (
     <div className="mt-4 rounded-2xl border border-mostarda/50 p-3">
       <p className="flex items-center gap-2 text-[14px] font-semibold">
         <Users className="h-4 w-4 text-mostarda" /> Quem pediu para ser avisado ({lista.length})
       </p>
-      <p className="mt-0.5 text-[12px] text-areia">
-        {atende ? (falta ? `${falta} ainda sem aviso. Toque em Avisar: abre o WhatsApp com a mensagem pronta.` : "Todos já foram avisados.") : "Ative o bairro em uma zona para poder avisar."}
-      </p>
+      <p className="mt-0.5 text-[12px] text-areia">{atende ? (falta ? `${falta} ainda sem aviso. Toque em Avisar: abre o WhatsApp com a mensagem pronta.` : "Todos já foram avisados.") : "Ative o bairro em uma zona para poder avisar."}</p>
       <ul className="mt-2 max-h-56 space-y-1.5 overflow-y-auto">
         {lista.map((l) => (
           <li key={l.id} className="flex items-center justify-between gap-2 rounded-xl bg-carvao/40 px-3 py-2 text-[13px]">
@@ -801,7 +794,15 @@ function TaxaBairro({ bairroId, zona, avisar }: { bairroId: string; zona: Zona; 
       Taxa de entrega deste bairro
       <div className="mt-1 flex items-center gap-2">
         <span className="text-papel">R$</span>
-        <input inputMode="decimal" value={v} placeholder={`${dec(zona.taxa)} (da zona)`} onChange={(e) => setV(e.target.value)} onBlur={salvar} onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()} className="w-36 rounded-xl border border-linha bg-carvao px-3 py-2 text-[15px] text-papel" />
+        <input
+          inputMode="decimal"
+          value={v}
+          placeholder={`${dec(zona.taxa)} (da zona)`}
+          onChange={(e) => setV(e.target.value)}
+          onBlur={salvar}
+          onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
+          className="w-36 rounded-xl border border-linha bg-carvao px-3 py-2 text-[15px] text-papel"
+        />
         {atual != null && (
           <button type="button" onClick={() => (setV(""), d.acoes.taxaDoBairro(bairroId, null).then(() => avisar("Este bairro voltou a usar a taxa da zona")))} className="text-[12px] underline">
             usar a da zona
@@ -813,13 +814,7 @@ function TaxaBairro({ bairroId, zona, avisar }: { bairroId: string; zona: Zona; 
       <span className="mt-3 flex items-center gap-2">
         Cor no mapa
         <span className="relative h-7 w-7 overflow-hidden rounded-lg border border-linha" style={{ background: cor }}>
-          <input
-            type="color"
-            value={cor}
-            onChange={(e) => mudarCor(e.target.value)}
-            aria-label="Cor deste bairro no mapa"
-            className="absolute inset-0 cursor-pointer opacity-0"
-          />
+          <input type="color" value={cor} onChange={(e) => mudarCor(e.target.value)} aria-label="Cor deste bairro no mapa" className="absolute inset-0 cursor-pointer opacity-0" />
         </span>
         {zona.coresBairro?.[bairroId] && (
           <button type="button" onClick={() => (setCor(zona.cor), d.acoes.corDoBairro(bairroId, null).then(() => avisar("Este bairro voltou à cor da zona")))} className="text-[12px] underline">

@@ -398,6 +398,15 @@ async function chamarServidor<T = Record<string, unknown>>(acao: string, corpo: 
   }
 }
 
+/** Distância em linha reta (km) entre dois pontos [lon, lat]. */
+function distanciaKm(a: [number, number], b: [number, number]) {
+  const r = Math.PI / 180;
+  const dLat = (b[1] - a[1]) * r;
+  const dLon = (b[0] - a[0]) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+
 /** Demonstração: relatório montado com os pedidos de exemplo. */
 function relatorioDemo(ps: Pedido[], de: string, ate: string): Relatorio {
   const val = ps;
@@ -1191,9 +1200,16 @@ export function DadosProvider({ children }: { children: React.ReactNode }) {
             return { ...d, taxa: Number(d.taxa ?? 0), pedido_minimo: Number(d.pedido_minimo ?? 0), gratis_acima: d.gratis_acima ? Number(d.gratis_acima) : null };
           }
         }
-        const z = bairroLocalId ? zonas.find((x) => x.bairros.includes(bairroLocalId)) : undefined;
+        let z = bairroLocalId ? zonas.find((x) => x.bairros.includes(bairroLocalId)) : undefined;
         const bairro = bairroLocalId ? nomeBairro(bairroLocalId) : null;
-        return z ? { atende: true, bairro, zona: z.nome, taxa: (bairroLocalId ? z.taxasBairro?.[bairroLocalId] : undefined) ?? z.taxa, tempo_min: z.tempo[0], tempo_max: z.tempo[1], pedido_minimo: z.minimo, gratis_acima: z.gratisAcima ?? null } : { atende: false, bairro };
+        // bairro dividido pelo km: passou do limite da zona, vale a próxima zona que cobre a distância
+        const dist = loja.coord ? distanciaKm(loja.coord as [number, number], coord) : null;
+        let porKm = false;
+        if (z?.raioKm && dist != null && dist > z.raioKm) {
+          z = zonas.filter((x) => x.raioKm && dist <= x.raioKm).sort((a, b) => a.raioKm! - b.raioKm!)[0];
+          porKm = true;
+        }
+        return z ? { atende: true, bairro, zona: z.nome, taxa: (bairroLocalId && !porKm ? z.taxasBairro?.[bairroLocalId] : undefined) ?? z.taxa, tempo_min: z.tempo[0], tempo_max: z.tempo[1], pedido_minimo: z.minimo, gratis_acima: z.gratisAcima ?? null } : { atende: false, bairro };
       },
       servidorLoja: chamarServidor,
       async metaVendas() {
