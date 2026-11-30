@@ -43,15 +43,11 @@ export function MapaAtuacao() {
   const foraDoRaio = (z: Zona, f: Feature) => !!z.raioKm && distBairro(f) > z.raioKm;
   const km = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
   const zonaDoMun = (nome: string) => zonas.find((z) => z.municipios?.includes(COD_MUN[nome]));
-  // bairro que passa do km da zona dele: a parte de fora fica com a cor da próxima zona por km (ou sem entrega)
+  // bairro numa zona com km: cada pedaço fica com a zona do círculo em que está (menor por dentro, maior por fora; fora de todos, sem entrega)
   const SEM_ENTREGA = "#2a201a";
-  const cortesDoBairro = (f: Feature) => {
-    const z = zonaDoBairro(f.properties.id);
-    if (!z?.raioKm) return null;
-    const maiores = zonas.filter((x) => x.raioKm && x.raioKm > z.raioKm!).sort((a, b) => a.raioKm! - b.raioKm!);
-    const kms = [z.raioKm, ...maiores.map((x) => x.raioKm!)];
-    return kms.map((k, i) => ({ km: k, cor: maiores[i]?.cor ?? SEM_ENTREGA }));
-  };
+  const zonasKm = [...zonas].filter((x) => x.raioKm).sort((a, b) => a.raioKm! - b.raioKm!);
+  const porKm = (f: Feature) => !!zonaDoBairro(f.properties.id)?.raioKm && zonasKm.length > 0;
+  const cortesDoBairro = (f: Feature) => (porKm(f) ? zonasKm.map((z, i) => ({ km: z.raioKm!, cor: zonasKm[i + 1]?.cor ?? SEM_ENTREGA })) : null);
   const ativos = zonas.reduce((s, z) => s + z.bairros.length, 0);
   const munInteiros = zonas.reduce((s, z) => s + (z.municipios?.length ?? 0), 0);
 
@@ -136,6 +132,7 @@ export function MapaAtuacao() {
         interactive: true,
         fill: (f, h) => {
           const z = zonaDoBairro(f.properties.id) ?? zonaPorRaio(f);
+          if (porKm(f)) return zonasKm[0].cor;
           if (z) return z.coresBairro?.[f.properties.id] ?? z.cor;
           if (demanda && DEMANDA[f.properties.id]) return h ? "#4a3820" : "#2e2416";
           return h ? "#33281f" : "#1c1512";
@@ -151,6 +148,7 @@ export function MapaAtuacao() {
         interactive: true,
         fill: (f, h) => {
           const z = zonaDoBairro(f.properties.id) ?? zonaPorRaio(f);
+          if (porKm(f)) return zonasKm[0].cor;
           if (z) return z.coresBairro?.[f.properties.id] ?? z.cor;
           if (demanda && DEMANDA[f.properties.id]) return h ? "#5a4320" : "#3b2c17";
           return h ? "#3d2f27" : "#2a201a";
@@ -566,7 +564,7 @@ function ZonaCard({ id, avisar, setErro }: { id: string; avisar: (t: string) => 
         <div className="col-span-3 -mt-1 text-[11px] leading-snug">
           {z.raioKm ? (
             <>
-              Marca os bairros até {z.raioKm.toLocaleString("pt-BR")} km do restaurante (linha reta). Se um bairro passa do km, a parte de fora paga a próxima zona.{" "}
+              Marca os bairros até {z.raioKm.toLocaleString("pt-BR")} km do restaurante (linha reta). Bairro que atravessa um círculo é dividido: cada parte paga a zona do círculo em que está.{" "}
               <button type="button" onClick={() => preencher(z.raioKm!)} className="font-semibold underline">
                 Marcar de novo
               </button>

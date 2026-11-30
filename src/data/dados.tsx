@@ -1202,12 +1202,15 @@ export function DadosProvider({ children }: { children: React.ReactNode }) {
         }
         let z = bairroLocalId ? zonas.find((x) => x.bairros.includes(bairroLocalId)) : undefined;
         const bairro = bairroLocalId ? nomeBairro(bairroLocalId) : null;
-        // bairro dividido pelo km: passou do limite da zona, vale a próxima zona que cobre a distância
+        // bairro dividido pelo km nos dois sentidos: vale a menor zona por km que cobre a distância real
         const dist = loja.coord ? distanciaKm(loja.coord as [number, number], coord) : null;
         let porKm = false;
-        if (z?.raioKm && dist != null && dist > z.raioKm) {
-          z = zonas.filter((x) => x.raioKm && dist <= x.raioKm).sort((a, b) => a.raioKm! - b.raioKm!)[0];
-          porKm = true;
+        if (z?.raioKm && dist != null) {
+          const pelaDistancia = zonas.filter((x) => x.raioKm && dist <= x.raioKm).sort((a, b) => a.raioKm! - b.raioKm!)[0];
+          if (pelaDistancia !== z) {
+            z = pelaDistancia;
+            porKm = true;
+          }
         }
         return z ? { atende: true, bairro, zona: z.nome, taxa: (bairroLocalId && !porKm ? z.taxasBairro?.[bairroLocalId] : undefined) ?? z.taxa, tempo_min: z.tempo[0], tempo_max: z.tempo[1], pedido_minimo: z.minimo, gratis_acima: z.gratisAcima ?? null } : { atende: false, bairro };
       },
