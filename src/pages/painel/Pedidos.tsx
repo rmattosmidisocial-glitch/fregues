@@ -207,6 +207,33 @@ function Cartao({ p, c, ent, abrir, aberto, show }: { p: Pedido; c: (typeof COLU
         ))}
       </ul>
       {p.nota && <p className="mt-2 rounded-lg bg-grafite px-2.5 py-1.5 text-[13px] text-mostarda">Obs.: {p.nota}</p>}
+      {p.forma === "dinheiro" && !p.pago && p.troco != null && p.troco > 0 && (
+        <p className="mt-2 rounded-lg bg-mostarda/15 px-2.5 py-1.5 text-[14px] font-semibold text-mostarda">
+          Troco para {brl(p.troco)}: levar {brl(Math.max(0, p.troco - p.total))}
+        </p>
+      )}
+      {p.forma === "pix" && !p.pago && (
+        <div className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-mostarda/15 px-2.5 py-1.5 text-[13px] text-mostarda">
+          <span>
+            {d.loja.pagamento_online && d.loja.pagamento_online_ok ? (
+              <>Aguardando o Pix: confirma sozinho quando o cliente pagar.</>
+            ) : (
+              <>
+                <b>Pix na sua chave.</b> Confira no banco se caiu.
+              </>
+            )}
+          </span>
+          <button
+            onClick={async () => {
+              const r = await d.acoes.pagarPedido(p.num, "pix");
+              show(r ?? `#${p.num}: Pix confirmado`);
+            }}
+            className="shrink-0 rounded-full bg-manjericao px-3 py-1 text-[13px] font-bold text-carvao"
+          >
+            Pix caiu
+          </button>
+        </div>
+      )}
       <div className="mt-3 flex items-center justify-between border-t border-linha pt-3 text-[14px]">
         <span className="tabular font-semibold">{brl(p.total)}</span>
         <span className={p.pago ? "text-manjericao" : "text-mostarda"}>{p.pago ? `${NOME_FORMA[p.forma ?? ""] ?? p.pag} · pago` : `${NOME_FORMA[p.forma ?? ""] ?? p.pag} · a receber`}</span>

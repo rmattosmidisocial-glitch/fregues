@@ -341,10 +341,10 @@ export type Pedido = {
 
 export const PEDIDOS: Pedido[] = [
   { num: 1047, cliente: "Larissa Gomes", bairro: "Vista Alegre", itens: ["2x Smash da Penha", "1x Batata rústica", "2x Refrigerante lata"], total: 92.1, pag: "Pix pago", modo: "Entrega", min: 1, status: "novo", primeira: true },
-  { num: 1046, cliente: "Rodrigo Martins", bairro: "Penha", itens: ["1x Combo Smash", "Bebida: Guaraná lata"], total: 45.8, pag: "Cartão online", modo: "Entrega", min: 3, status: "novo", anuncio: true },
+  { num: 1046, cliente: "Rodrigo Martins", bairro: "Penha", itens: ["1x Combo Smash", "Bebida: Guaraná lata"], total: 45.8, pag: "Pix pendente", forma: "pix", pago: false, modo: "Entrega", min: 3, status: "novo", anuncio: true },
   { num: 1045, cliente: "Mesa 4", bairro: "Salão", itens: ["1x Brasa Clássico", "1x Milk-shake de Ovomaltine"], total: 52.8, pag: "Maquininha", modo: "Mesa 4", min: 6, status: "preparo" },
   { num: 1044, cliente: "Ana Paula Ribeiro", bairro: "Vista Alegre", itens: ["1x Combo Casal", "+ Bacon crocante"], total: 104.8, pag: "Pix pago", modo: "Entrega", min: 9, status: "preparo", nota: "Sem cebola em um dos burgers" },
-  { num: 1043, cliente: "Felipe Araújo", bairro: "Irajá", itens: ["1x Triplo Brasa", "1x Batata cheddar e bacon"], total: 68.7, pag: "Dinheiro (troco p/ 100)", modo: "Entrega", min: 14, status: "pronto" },
+  { num: 1043, cliente: "Felipe Araújo", bairro: "Irajá", itens: ["1x Triplo Brasa", "1x Batata cheddar e bacon"], total: 68.7, pag: "Dinheiro (troco p/ 100)", forma: "dinheiro", troco: 100, modo: "Entrega", min: 14, status: "pronto" },
   { num: 1042, cliente: "Bianca Rocha", bairro: "Retirada", itens: ["2x Frango Crocante"], total: 59.8, pag: "Pix pago", modo: "Retirada", min: 17, status: "pronto" },
   { num: 1041, cliente: "Thiago Freitas", bairro: "Olaria", itens: ["1x X-Bacon Duplo", "1x Suco de maracujá"], total: 57.7, pag: "Cartão online", modo: "Entrega", min: 24, status: "rota", motoboy: "Marquinhos" },
   { num: 1040, cliente: "Juliana Costa", bairro: "Vicente de Carvalho", itens: ["1x Smash Bacon", "1x Brownie com sorvete"], total: 54.7, pag: "Dinheiro (troco p/ 100)", modo: "Entrega", min: 29, status: "rota", motoboy: "Dudu" },
