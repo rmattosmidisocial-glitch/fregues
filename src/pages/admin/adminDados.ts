@@ -190,6 +190,78 @@ export type Cliente = {
   /** Loja de demonstração: fica fora do financeiro. */
   demo?: boolean;
 };
+/** Saúde e implantação de um cliente: só números e "sim/não", nada da operação do dono. */
+export type Saude = {
+  org_id: string;
+  pedidos_7d: number;
+  pedidos_7d_antes: number;
+  primeiro_pedido_em: string | null;
+  ultimo_login: string | null;
+  usuarios: number;
+  primeira_paga_em: string | null;
+  et_publicada: boolean;
+  et_cardapio: boolean;
+  et_visual: boolean;
+  et_horarios: boolean;
+  et_pagamento: boolean;
+  et_entrega: boolean;
+  et_whatsapp: boolean;
+  rec_automacoes: boolean;
+  rec_cupons: boolean;
+  rec_fidelidade: boolean;
+  rec_mesas: boolean;
+  rec_whatsapp_auto: boolean;
+  rec_pagamento_online: boolean;
+  rec_nota_fiscal: boolean;
+  rec_meta: boolean;
+  rec_link: boolean;
+};
+/** Demonstração: saúde fictícia, coerente com a carteira fictícia. */
+export function saudeDemo(clientes: Cliente[], faturas: Fatura[]): Saude[] {
+  let k = 7;
+  const r = () => ((k = (k * 1103515245 + 12345) % 2147483648), k / 2147483648);
+  const dia = 86400000;
+  return clientes.map((c, i) => {
+    const ativo = c.status === "ativa" || c.status === "atrasada";
+    const teste = c.status === "teste";
+    const parado = c.ultimo_pedido && Date.now() - new Date(c.ultimo_pedido).getTime() > 7 * dia;
+    const esfriando = ativo && i % 7 === 3;
+    const p7 = parado || esfriando || !c.publicada ? 0 : Math.round(c.pedidos_30d / 4.3);
+    const queda = i % 5 === 2;
+    const avanco = ativo ? 0.75 + r() * 0.25 : teste ? 0.25 + r() * 0.6 : 0.5;
+    const et = () => r() < avanco;
+    const pagas = faturas
+      .filter((f) => f.org_id === c.org_id && f.status === "paga")
+      .map((f) => f.pago_em ?? "")
+      .filter(Boolean)
+      .sort();
+    return {
+      org_id: c.org_id,
+      pedidos_7d: p7,
+      pedidos_7d_antes: queda ? Math.round(p7 * 1.9) + 3 : Math.round(p7 * (0.85 + r() * 0.3)),
+      primeiro_pedido_em: c.pedidos_30d > 0 || c.ultimo_pedido ? new Date(new Date(c.criado_em).getTime() + (1 + Math.round(r() * 6)) * dia).toISOString() : null,
+      ultimo_login: new Date(Date.now() - (esfriando ? 18 : Math.round(r() * (ativo ? (i % 6 === 1 ? 20 : 4) : 15))) * dia).toISOString(),
+      usuarios: c.usuarios,
+      primeira_paga_em: pagas[0] ?? null,
+      et_publicada: c.publicada,
+      et_cardapio: ativo || et(),
+      et_visual: et(),
+      et_horarios: ativo || et(),
+      et_pagamento: ativo || et(),
+      et_entrega: et(),
+      et_whatsapp: et(),
+      rec_automacoes: r() < 0.5,
+      rec_cupons: r() < 0.45,
+      rec_fidelidade: r() < 0.4,
+      rec_mesas: r() < 0.3,
+      rec_whatsapp_auto: r() < 0.35,
+      rec_pagamento_online: r() < 0.4,
+      rec_nota_fiscal: r() < 0.2,
+      rec_meta: r() < 0.15,
+      rec_link: r() < 0.5,
+    };
+  });
+}
 export type Fatura = {
   id: string;
   org_id: string;
@@ -485,6 +557,7 @@ export function useAdmin() {
   const [auditoria, setAuditoria] = useState<Auditoria[]>([]);
   const [planos, setPlanos] = useState<Plano[]>(PLANOS_PADRAO);
   const [visao, setVisao] = useState<Visao | null>(null);
+  const [saude, setSaude] = useState<Saude[]>([]);
   const [config, setConfig] = useState<Config>(CONFIG_PADRAO);
   const jaCarregou = useRef(false);
 
@@ -501,7 +574,9 @@ export function useAdmin() {
       setCarregando(false);
       return;
     }
-    const [v, c, f, a, p] = await Promise.all([supabase.rpc("admin_visao_geral"), supabase.rpc("admin_clientes"), supabase.rpc("admin_faturas"), supabase.rpc("admin_auditoria"), supabase.from("plans").select("*").order("ordem")]);
+    const [v, c, f, a, p, sd] = await Promise.all([supabase.rpc("admin_visao_geral"), supabase.rpc("admin_clientes"), supabase.rpc("admin_faturas"), supabase.rpc("admin_auditoria"), supabase.from("plans").select("*").order("ordem"), supabase.rpc("admin_saude")]);
+    // a saúde é um extra: se falhar, o resto do Admin continua
+    if (sd.data) setSaude((sd.data as Saude[]).map((x) => ({ ...x, pedidos_7d: Number(x.pedidos_7d), pedidos_7d_antes: Number(x.pedidos_7d_antes), usuarios: Number(x.usuarios) })));
     const { data: cf } = await supabase.from("platform_config").select("*").eq("id", 1).maybeSingle();
     if (cf) {
       const x = cf as Config;
@@ -551,6 +626,7 @@ export function useAdmin() {
       setClientes(d.clientes);
       setFaturas(d.faturas);
       setAuditoria(d.auditoria);
+      setSaude(saudeDemo(d.clientes, d.faturas));
       setCarregando(false);
       return;
     }
@@ -1073,6 +1149,7 @@ export function useAdmin() {
     auditoria,
     planos,
     visao: v,
+    saude,
     config,
     acoes,
   };

@@ -1,7 +1,8 @@
 import { MarcaDagua } from "../../components/MarcaDagua";
 import { SuporteAdmin } from "./SuporteAdmin";
+import { FichaSaude, NotaBadge, SaudeCarteira, useNotas } from "./AdminSaude";
 import { useEffect, useMemo, useState } from "react";
-import { LifeBuoy, BarChart3, Pencil, Settings, Trash2, Building2, Check, ChevronRight, CircleDollarSign, Clock, CreditCard, ExternalLink, History, LayoutDashboard, Layers, LogOut, Pause, Play, Plus, Search, ShieldCheck, TrendingUp, X } from "lucide-react";
+import { LifeBuoy, BarChart3, Pencil, Settings, Trash2, Building2, Check, ChevronRight, CircleDollarSign, Clock, CreditCard, ExternalLink, History, LayoutDashboard, HeartPulse, Layers, LogOut, Pause, Play, Plus, Search, ShieldCheck, TrendingUp, X } from "lucide-react";
 import { Logo } from "../../components/Logo";
 import { brl } from "../../data/mock";
 import { BotaoTema } from "../../tema";
@@ -38,8 +39,9 @@ const STATUS: Record<StatusAssin, { rotulo: string; cls: string; cor: string }> 
   },
 };
 
-type Aba = "visao" | "clientes" | "financeiro" | "suporte" | "planos" | "relatorios" | "atividade" | "config";
+type Aba = "visao" | "clientes" | "saude" | "financeiro" | "suporte" | "planos" | "relatorios" | "atividade" | "config";
 
+const ATIVO = new Set(["ativa", "teste", "atrasada"]);
 function Pill({ s }: { s: StatusAssin }) {
   return (
     <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-semibold ${STATUS[s].cls}`}>
@@ -753,6 +755,12 @@ function Detalhe({ c, a, fechar }: { c: Cliente; a: ReturnType<typeof useAdmin>;
           ))}
         </div>
 
+        {!c.demo && (
+          <div className="mt-5">
+            <FichaSaude a={a} c={c} />
+          </div>
+        )}
+
         <section className="mt-5 rounded-2xl border border-linha p-4">
           <h3 className="font-semibold">Assinatura</h3>
           <p className="mt-1 text-[14px] text-areia">
@@ -925,13 +933,15 @@ export function Admin() {
   const [busca, setBusca] = useState("");
   const [fStatus, setFStatus] = useState<StatusAssin | "todos">("todos");
   const [fPlano, setFPlano] = useState("todos");
-  const [ordem, setOrdem] = useState<"vendas" | "recentes" | "vencimento">("vendas");
+  const [ordem, setOrdem] = useState<"vendas" | "recentes" | "vencimento" | "saude">("vendas");
+  const notas = useNotas(a);
 
   const lista = useMemo(() => {
     const q = busca.trim().toLowerCase();
     const l = a.clientes.filter((c) => (fStatus === "todos" || c.status === fStatus) && (fPlano === "todos" || c.plano === fPlano) && (!q || `${c.loja} ${c.empresa} ${c.bairro} ${c.responsavel} ${c.email}`.toLowerCase().includes(q)));
+    if (ordem === "saude") return l.sort((x, y) => (notas.get(x.org_id)?.n.nota ?? 999) - (notas.get(y.org_id)?.n.nota ?? 999));
     return l.sort((x, y) => (ordem === "vendas" ? y.vendas_30d - x.vendas_30d : ordem === "recentes" ? y.criado_em.localeCompare(x.criado_em) : (x.proximo_vencimento ?? "9").localeCompare(y.proximo_vencimento ?? "9")));
-  }, [a.clientes, busca, fStatus, fPlano, ordem]);
+  }, [a.clientes, busca, fStatus, fPlano, ordem, notas]);
 
   if (a.carregando) return <div className="tema-claro grid min-h-screen place-items-center bg-carvao text-areia">Abrindo a administração…</div>;
   if (a.modo === "real" && !a.sessao) return <LoginAdmin a={a} />;
@@ -967,6 +977,7 @@ export function Admin() {
   const testesVencendo = a.clientes.filter((x) => !x.demo && x.status === "teste" && (diasAte(x.teste_ate) ?? 99) <= 5);
   const atrasados = a.clientes.filter((x) => !x.demo && x.status === "atrasada");
   const parados = a.clientes.filter((x) => !x.demo && x.status === "ativa" && x.ultimo_pedido && Date.now() - new Date(x.ultimo_pedido).getTime() > 7 * 86400000);
+  const emRisco = a.clientes.filter((x) => !x.demo && ["ativa", "teste", "atrasada"].includes(x.status) && notas.get(x.org_id)?.n.faixa === "risco").length;
   const ticketMedio = v.clientes_ativos + v.atrasados ? v.mrr / (v.clientes_ativos + v.atrasados) : 0;
   const ITENS: { id: Aba; rotulo: string; icone: React.ReactNode }[] = [
     {
@@ -979,6 +990,7 @@ export function Admin() {
       rotulo: "Clientes",
       icone: <Building2 className="h-5 w-5" />,
     },
+    { id: "saude", rotulo: "Saúde", icone: <HeartPulse className="h-5 w-5" /> },
     {
       id: "financeiro",
       rotulo: "Financeiro",
@@ -1047,6 +1059,11 @@ export function Admin() {
               className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition ${aba === i.id ? "bg-papel font-semibold text-carvao" : "text-areia hover:bg-grafite hover:text-papel"}`}
             >
               {i.icone} {i.rotulo}
+              {i.id === "saude" && emRisco > 0 && (
+                <span className="tabular ml-auto rounded-full bg-[#f0524a] px-2 text-[12px] font-bold text-white" title="Clientes em risco">
+                  {emRisco}
+                </span>
+              )}
               {i.id === "financeiro" && atrasados.length > 0 && <span className="tabular ml-auto rounded-full bg-mostarda px-2 text-[12px] font-bold text-carvao">{atrasados.length}</span>}
               {i.id === "config" && errosHoje > 0 && (
                 <span className="tabular ml-auto rounded-full bg-[#f0524a] px-2 text-[12px] font-bold text-white" title="Erros nas últimas 24 horas">
@@ -1126,6 +1143,17 @@ export function Admin() {
                   <ChevronRight className="h-5 w-5 shrink-0" />
                 </button>
               )}
+              {emRisco > 0 && (
+                <button onClick={() => setAba("saude")} className="flex w-full items-center justify-between gap-3 rounded-3xl border-2 border-[#f0524a] bg-forno p-4 text-left">
+                  <span>
+                    <b className="block">
+                      {emRisco} {emRisco === 1 ? "cliente está" : "clientes estão"} com a saúde em risco
+                    </b>
+                    <span className="text-[14px] text-areia">Poucos pedidos, dono sumido do painel ou implantação parada. Toque para ver quem e por quê.</span>
+                  </span>
+                  <ChevronRight className="h-5 w-5 shrink-0" />
+                </button>
+              )}
               <Lembretes a={a} abrir={setSel} />
               <div className="grid gap-4 lg:grid-cols-3">
                 <Alerta titulo="Teste acabando" cor="#2f7d77" itens={testesVencendo} texto={(x) => `termina ${dataBR(x.teste_ate)} · ${x.pedidos_30d} pedidos no teste`} />
@@ -1189,6 +1217,7 @@ export function Admin() {
                   <option value="vendas">Mais vendas</option>
                   <option value="recentes">Mais recentes</option>
                   <option value="vencimento">Vencimento mais próximo</option>
+                  <option value="saude">Pior saúde primeiro</option>
                 </select>
                 <label className="relative ml-auto w-full sm:w-[260px]">
                   <span className="sr-only">Buscar cliente</span>
@@ -1197,12 +1226,13 @@ export function Admin() {
                 </label>
               </div>
               <div className="mt-4 overflow-x-auto rounded-3xl border border-linha bg-forno">
-                <table className="w-full min-w-[860px] text-[14px]">
+                <table className="w-full min-w-[940px] text-[14px]">
                   <thead>
                     <tr className="border-b border-linha text-left text-[12px] text-areia">
                       <th className="px-4 py-3 font-medium">Restaurante</th>
                       <th className="px-4 py-3 font-medium">Plano</th>
                       <th className="px-4 py-3 font-medium">Situação</th>
+                      <th className="px-4 py-3 font-medium">Saúde</th>
                       <th className="px-4 py-3 font-medium">Vencimento</th>
                       <th className="px-4 py-3 text-right font-medium">Pedidos 30d</th>
                       <th className="px-4 py-3 text-right font-medium">Vendas 30d</th>
@@ -1230,6 +1260,7 @@ export function Admin() {
                           <td className="px-4 py-3">
                             <Pill s={x.status} />
                           </td>
+                          <td className="px-4 py-3">{x.demo || !ATIVO.has(x.status) ? <span className="text-areia">—</span> : <NotaBadge n={notas.get(x.org_id)?.n ?? null} />}</td>
                           <td className={`tabular px-4 py-3 ${dv !== null && dv < 0 ? "font-semibold text-mostarda" : ""}`}>
                             {x.status === "cancelada" ? "—" : dataBR(x.status === "teste" ? x.teste_ate : x.proximo_vencimento)}
                             {dv !== null && x.status !== "cancelada" && <p className="text-[12px] text-areia">{dv < 0 ? `${-dv} dias atrás` : dv === 0 ? "hoje" : dv === 1 ? "amanhã" : `em ${dv} dias`}</p>}
@@ -1312,6 +1343,7 @@ export function Admin() {
             </div>
           )}
 
+          {aba === "saude" && <SaudeCarteira a={a} abrir={setSel} />}
           {aba === "suporte" && <SuporteAdmin modo={a.modo} />}
           {aba === "planos" && <PlanosAdmin a={a} />}
 
@@ -1349,9 +1381,9 @@ export function Admin() {
         </main>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-7 border-t border-linha bg-forno md:hidden" aria-label="Administração">
+      <nav className="fixed inset-x-0 bottom-0 z-40 flex overflow-x-auto border-t border-linha bg-forno md:hidden" aria-label="Administração">
         {ITENS.map((i) => (
-          <button key={i.id} onClick={() => setAba(i.id)} aria-current={aba === i.id ? "page" : undefined} className={`flex min-w-0 flex-col items-center gap-1 py-2.5 text-[10px] ${aba === i.id ? "text-brasa" : "text-areia"}`}>
+          <button key={i.id} onClick={() => setAba(i.id)} aria-current={aba === i.id ? "page" : undefined} className={`flex min-w-[64px] flex-1 flex-col items-center gap-1 py-2.5 text-[10px] ${aba === i.id ? "text-brasa" : "text-areia"}`}>
             {i.icone}
             {i.rotulo.split(" ")[0]}
           </button>
