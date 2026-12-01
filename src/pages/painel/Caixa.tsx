@@ -1,11 +1,11 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowDownToLine, ArrowUpFromLine, Banknote, Check, CreditCard, Lock, Minus, Plus, Printer, QrCode, Search, Star, Trash2, TrendingDown, Unlock, X } from "lucide-react";
 import { LancarPrejuizo } from "./Prejuizo";
 import { brl, type Pedido, type Produto } from "../../data/mock";
 import { SLUG, supabase, useDados } from "../../data/dados";
 import { imprimirComanda } from "../../components/comanda";
-import { registrarVendaDemo, useCaixa, type Forma, type ItemVenda, type Resumo, type Sessao } from "../../data/caixa";
-import type { Pagamento } from "../../data/salao";
+import { registrarVendaDemo, useCaixa, type Pendencias, type Forma, type ItemVenda, type Resumo, type Sessao } from "../../data/caixa";
+import { useSalao, type Pagamento } from "../../data/salao";
 import { Foto } from "../../components/Foto";
 import { useToast } from "../../components/ui";
 import { Couvert } from "../../components/Couvert";
@@ -554,6 +554,95 @@ function EntregasAReceber() {
   );
 }
 
+const ETAPA_PEDIDO: Record<string, string> = { novo: "novo, sem aceitar", preparo: "em preparo", pronto: "pronto", rota: "saiu para entrega" };
+
+/** Trava do fechamento: lista mesas abertas e pedidos sem entregar. Some quando tudo estiver resolvido. */
+function Pendentes({ c, aoMudar }: { c: ReturnType<typeof useCaixa>; aoMudar: (livre: boolean | null) => void }) {
+  const d = useDados();
+  const salao = useSalao("caixa-fechar");
+  const [real, setReal] = useState<Pendencias | null>(null);
+  const [ocupado, setOcupado] = useState<number | null>(null);
+  const conferir = useCallback(async () => {
+    if (c.real) setReal(await c.acoes.pendencias());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [c.real]);
+  useEffect(() => {
+    conferir();
+    const t = setInterval(conferir, 8000);
+    return () => clearInterval(t);
+  }, [conferir]);
+  const p: Pendencias | null = c.real
+    ? real
+    : {
+        mesas: salao.comandas.filter((x) => x.status === "aberta" || x.status === "conta").map((x) => ({ numero: salao.mesas.find((m) => m.id === x.table_id)?.numero ?? 0, status: x.status as "aberta" | "conta", garcom: x.garcom })),
+        pedidos: d.pedidos.filter((x) => x.status !== "entregue").map((x) => ({ numero: x.num, status: x.status as "novo", modo: x.modo, cliente: x.cliente, criado_em: "" })),
+      };
+  const livre = p ? p.mesas.length === 0 && p.pedidos.length === 0 : null;
+  useEffect(() => aoMudar(livre), [livre, aoMudar]);
+  if (!p) return <p className="mt-4 text-[14px] text-areia">Conferindo mesas e pedidos…</p>;
+  if (livre) return null;
+  return (
+    <div className="mt-4">
+      <p className="rounded-xl bg-[#fcefd9] p-3 text-[14px] font-semibold text-[#7a4600]">Antes de fechar, feche as mesas e entregue (ou cancele) os pedidos abaixo.</p>
+      {p.mesas.length > 0 && (
+        <div className="mt-3">
+          <p className="flex items-center justify-between text-[13px] font-semibold text-areia">
+            {p.mesas.length} {p.mesas.length === 1 ? "mesa aberta" : "mesas abertas"}
+            <a href="#salao" className="text-brasa hover:underline">
+              Ir para o Salão
+            </a>
+          </p>
+          <ul className="mt-1.5 flex flex-wrap gap-1.5">
+            {p.mesas.map((m) => (
+              <li key={m.numero} className="rounded-full bg-grafite px-3 py-1 text-[13px] font-semibold">
+                Mesa {m.numero}
+                {m.status === "conta" ? " · conta pedida" : ""}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {p.pedidos.length > 0 && (
+        <div className="mt-3">
+          <p className="flex items-center justify-between text-[13px] font-semibold text-areia">
+            {p.pedidos.length} {p.pedidos.length === 1 ? "pedido não entregue" : "pedidos não entregues"}
+            <a href="#pedidos" className="text-brasa hover:underline">
+              Ir para Pedidos
+            </a>
+          </p>
+          <ul className="mt-1.5 max-h-[220px] divide-y divide-linha overflow-y-auto rounded-xl border border-linha">
+            {p.pedidos.map((x) => (
+              <li key={x.numero} className="flex items-center justify-between gap-2 px-3 py-2 text-[14px]">
+                <span className="min-w-0">
+                  <b>#{x.numero}</b> <span className="text-areia">· {x.cliente || "Cliente"}</span>
+                  <span className="block text-[12px] text-areia">{ETAPA_PEDIDO[x.status] ?? x.status}</span>
+                </span>
+                {(x.status === "pronto" || x.status === "rota") && (
+                  <button
+                    disabled={ocupado === x.numero}
+                    onClick={async () => {
+                      setOcupado(x.numero);
+                      await d.acoes.avancarPedido(x.numero, "entregue");
+                      await conferir();
+                      setOcupado(null);
+                    }}
+                    className="shrink-0 rounded-full bg-manjericao px-3 py-1.5 text-[12px] font-bold text-carvao disabled:opacity-50"
+                  >
+                    Marcar entregue
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <button onClick={conferir} className="mt-3 w-full rounded-xl border border-linha py-2.5 text-[14px] font-semibold hover:border-areia">
+        Conferir de novo
+      </button>
+    </div>
+  );
+}
+
 function ResumoCaixa({ c, aoFechar }: { c: ReturnType<typeof useCaixa>; aoFechar: (r: Resumo, s: Sessao) => void }) {
   const { show, Toast } = useToast();
   const [mov, setMov] = useState<"retirada" | "reforco" | null>(null);
@@ -563,6 +652,7 @@ function ResumoCaixa({ c, aoFechar }: { c: ReturnType<typeof useCaixa>; aoFechar
   const [contado, setContado] = useState("");
   const [obs, setObs] = useState("");
   const [erro, setErro] = useState("");
+  const [livre, setLivre] = useState<boolean | null>(null);
   const r = c.resumo;
   const s = c.sessao;
 
@@ -677,31 +767,38 @@ function ResumoCaixa({ c, aoFechar }: { c: ReturnType<typeof useCaixa>; aoFechar
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" onClick={() => setFechando(false)}>
           <div role="dialog" aria-label="Fechar caixa" className="w-full max-w-[440px] rounded-3xl border border-linha bg-forno p-6" onClick={(e) => e.stopPropagation()}>
             <h2 className="font-display text-[24px] font-extrabold">Fechar caixa</h2>
-            <p className="text-[14px] text-areia">Conte o dinheiro da gaveta e digite o valor. O sistema confere com o que deveria ter.</p>
-            <label className="mt-4 block text-[15px] font-semibold">
-              Dinheiro contado
-              <span className="mt-1.5 flex items-center rounded-xl border-2 border-[#6b5546] bg-[#fff6e9] px-4 text-[#2b211d] focus-within:border-brasa">
-                <span className="text-[#8f7b6c]">R$</span>
-                <input autoFocus inputMode="decimal" value={contado} onChange={(e) => setContado(e.target.value.replace(/[^\d,.]/g, ""))} className="tabular min-w-0 flex-1 bg-transparent px-2 py-3 text-[22px] font-bold outline-none" />
-              </span>
-            </label>
-            {contado && (
-              <p className={`tabular mt-3 rounded-xl p-3 text-center font-bold ${Math.abs(dif) < 0.01 ? "bg-[#e2f2ea] text-[#1b6149]" : dif > 0 ? "bg-[#fcefd9] text-[#7a4600]" : "bg-[#fbe4e0] text-[#8e2f2a]"}`}>{Math.abs(dif) < 0.01 ? "Bateu certinho" : dif > 0 ? `Sobrando ${brl(dif)}` : `Faltando ${brl(-dif)}`}</p>
+            <Pendentes c={c} aoMudar={setLivre} />
+            {livre && (
+              <>
+                <p className="mt-1 text-[14px] text-areia">Conte o dinheiro da gaveta e digite o valor. O sistema confere com o que deveria ter.</p>
+                <label className="mt-4 block text-[15px] font-semibold">
+                  Dinheiro contado
+                  <span className="mt-1.5 flex items-center rounded-xl border-2 border-[#6b5546] bg-[#fff6e9] px-4 text-[#2b211d] focus-within:border-brasa">
+                    <span className="text-[#8f7b6c]">R$</span>
+                    <input autoFocus inputMode="decimal" value={contado} onChange={(e) => setContado(e.target.value.replace(/[^\d,.]/g, ""))} className="tabular min-w-0 flex-1 bg-transparent px-2 py-3 text-[22px] font-bold outline-none" />
+                  </span>
+                </label>
+                {contado && (
+                  <p className={`tabular mt-3 rounded-xl p-3 text-center font-bold ${Math.abs(dif) < 0.01 ? "bg-[#e2f2ea] text-[#1b6149]" : dif > 0 ? "bg-[#fcefd9] text-[#7a4600]" : "bg-[#fbe4e0] text-[#8e2f2a]"}`}>
+                    {Math.abs(dif) < 0.01 ? "Bateu certinho" : dif > 0 ? `Sobrando ${brl(dif)}` : `Faltando ${brl(-dif)}`}
+                  </p>
+                )}
+                <input value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Observação (opcional)" aria-label="Observação" className="mt-3 w-full rounded-xl border border-linha bg-carvao px-3 py-2 text-[14px]" />
+                {erro && <p className="mt-3 rounded-xl bg-[#fbe4e0] p-3 text-[14px] text-[#8e2f2a]">{erro}</p>}
+                <button
+                  disabled={!contado}
+                  onClick={async () => {
+                    const res = await c.acoes.fechar(contadoN, obs);
+                    if (res.erro) return setErro(res.erro);
+                    setFechando(false);
+                    aoFechar(res.resumo!, { ...s, fechado_em: new Date().toISOString() });
+                  }}
+                  className="mt-4 w-full rounded-xl bg-brasa py-3.5 font-bold text-carvao disabled:opacity-40"
+                >
+                  Confirmar fechamento
+                </button>
+              </>
             )}
-            <input value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Observação (opcional)" aria-label="Observação" className="mt-3 w-full rounded-xl border border-linha bg-carvao px-3 py-2 text-[14px]" />
-            {erro && <p className="mt-3 rounded-xl bg-[#fbe4e0] p-3 text-[14px] text-[#8e2f2a]">{erro}</p>}
-            <button
-              disabled={!contado}
-              onClick={async () => {
-                const res = await c.acoes.fechar(contadoN, obs);
-                if (res.erro) return setErro(res.erro);
-                setFechando(false);
-                aoFechar(res.resumo!, { ...s, fechado_em: new Date().toISOString() });
-              }}
-              className="mt-4 w-full rounded-xl bg-brasa py-3.5 font-bold text-carvao disabled:opacity-40"
-            >
-              Confirmar fechamento
-            </button>
           </div>
         </div>
       )}

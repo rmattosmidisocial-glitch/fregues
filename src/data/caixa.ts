@@ -38,7 +38,16 @@ function inicial(): Estado {
     v(35, "Delivery", 92.1, [{ forma: "pix", valor: 92.1 }], "#1041 · Larissa Gomes"),
     v(31, "Balcão", 34.4, [{ forma: "dinheiro", valor: 34.4 }], "#1042 · Balcão"),
     v(27, "Delivery", 62.4, [{ forma: "cartao", valor: 62.4 }], "#1043 · Carlos Menezes"),
-    v(22, "Salão", 186.4, [{ forma: "maquininha", valor: 120 }, { forma: "pix", valor: 66.4 }], "Mesa 2"),
+    v(
+      22,
+      "Salão",
+      186.4,
+      [
+        { forma: "maquininha", valor: 120 },
+        { forma: "pix", valor: 66.4 },
+      ],
+      "Mesa 2",
+    ),
     v(18, "Delivery", 48.8, [{ forma: "dinheiro", valor: 48.8 }], "#1044 · Paulo Lima"),
     v(14, "Balcão", 27.9, [{ forma: "pix", valor: 27.9 }], "#1045 · Balcão"),
     v(9, "Salão", 92.1, [{ forma: "maquininha", valor: 92.1 }], "Mesa 6"),
@@ -48,7 +57,27 @@ function inicial(): Estado {
     const ab = new Date(hojeAs(17, 55));
     ab.setDate(ab.getDate() - dia);
     const fe = new Date(ab.getTime() + 6.3 * 3600000);
-    return { id: `h${dia}`, status: "fechado", operador, valor_inicial: ini, aberto_em: ab.toISOString(), fechado_em: fe.toISOString(), dinheiro_contado: contado, resumo: { vendas: Math.round(total / 52), total, por_forma: { pix: total * 0.52, maquininha: total * 0.21, cartao: total * 0.12, dinheiro: total * 0.15 }, por_canal: { Delivery: total * 0.58, Salão: total * 0.3, Balcão: total * 0.12 }, retiradas: 50, reforcos: 0, valor_inicial: ini, dinheiro_esperado: esperado, dinheiro_contado: contado, diferenca: contado - esperado } };
+    return {
+      id: `h${dia}`,
+      status: "fechado",
+      operador,
+      valor_inicial: ini,
+      aberto_em: ab.toISOString(),
+      fechado_em: fe.toISOString(),
+      dinheiro_contado: contado,
+      resumo: {
+        vendas: Math.round(total / 52),
+        total,
+        por_forma: { pix: total * 0.52, maquininha: total * 0.21, cartao: total * 0.12, dinheiro: total * 0.15 },
+        por_canal: { Delivery: total * 0.58, Salão: total * 0.3, Balcão: total * 0.12 },
+        retiradas: 50,
+        reforcos: 0,
+        valor_inicial: ini,
+        dinheiro_esperado: esperado,
+        dinheiro_contado: contado,
+        diferenca: contado - esperado,
+      },
+    };
   };
   return {
     sessao: { id: "cx-hoje", status: "aberto", operador: "Léo", valor_inicial: 150, aberto_em: abertura, fechado_em: null, dinheiro_contado: null, resumo: null },
@@ -89,6 +118,11 @@ export function tirarTroco(p: Pagamento[], total: number): Pagamento[] {
     .filter((x) => x.valor > 0);
 }
 
+export type Pendencias = {
+  mesas: { numero: number; status: "aberta" | "conta"; garcom: string | null }[];
+  pedidos: { numero: number; status: "novo" | "preparo" | "pronto" | "rota"; modo: string; cliente: string | null; criado_em: string }[];
+};
+
 export function useCaixa() {
   const d = useDados();
   const real = !!supabase && !!d.sessao && !!d.loja.id;
@@ -101,10 +135,7 @@ export function useCaixa() {
 
   const carregar = useCallback(async () => {
     if (!supabase || !d.loja.id) return;
-    const [a, h] = await Promise.all([
-      supabase.from("cash_sessions").select("*").eq("store_id", d.loja.id).eq("status", "aberto").maybeSingle(),
-      supabase.from("cash_sessions").select("*").eq("store_id", d.loja.id).eq("status", "fechado").order("aberto_em", { ascending: false }).limit(10),
-    ]);
+    const [a, h] = await Promise.all([supabase.from("cash_sessions").select("*").eq("store_id", d.loja.id).eq("status", "aberto").maybeSingle(), supabase.from("cash_sessions").select("*").eq("store_id", d.loja.id).eq("status", "fechado").order("aberto_em", { ascending: false }).limit(10)]);
     const s = a.data as Sessao | null;
     setRSessao(s ? { ...s, valor_inicial: Number(s.valor_inicial) } : null);
     setRHist(((h.data ?? []) as Sessao[]).map((x) => ({ ...x, valor_inicial: Number(x.valor_inicial), dinheiro_contado: x.dinheiro_contado === null ? null : Number(x.dinheiro_contado) })));
@@ -161,6 +192,12 @@ export function useCaixa() {
       setDemo((s) => ({ ...s, movimentos: [...s.movimentos, { id: `mv${Date.now()}`, tipo, valor, motivo, criado_em: new Date().toISOString() }] }));
       return null;
     },
+    /** O que impede fechar: mesas abertas e pedidos sem entregar (no real, o servidor confere; na demonstração, a tela confere). */
+    async pendencias(): Promise<Pendencias | null> {
+      if (!real || !sessao) return null;
+      const r = await supabase!.rpc("caixa_pendencias", { p_caixa: sessao.id });
+      return r.error ? null : (r.data as Pendencias);
+    },
     async fechar(contado: number, obs: string): Promise<{ erro?: string; resumo?: Resumo }> {
       if (!sessao) return { erro: "Caixa já fechado" };
       if (real) {
@@ -191,7 +228,17 @@ export function useCaixa() {
       if (troco > 0.009 && !pagamentos.some((p) => p.forma === "dinheiro" && p.valor >= troco)) return { erro: "Troco só pode sair de pagamento em dinheiro" };
       const numero = demo.proximoNumero;
       setDemo((s) => ({ ...s, proximoNumero: s.proximoNumero + 1, vendas: [...s.vendas, { quando: new Date().toISOString(), canal: "Balcão", total, pagamentos: tirarTroco(pagamentos, total), descricao: `#${numero} · ${nome || "Balcão"}` }] }));
-      d.acoes.pedidoLocal({ num: numero, cliente: nome || "Balcão", bairro: "Balcão", itens: itens.map((i) => `${i.qtd}x ${i.nome}${i.obs ? ` (${i.obs})` : ""}`), total, pag: pagamentos[0]?.forma === "pix" ? "Pix pago" : pagamentos[0]?.forma === "dinheiro" ? "Dinheiro (troco p/ 100)" : "Maquininha", modo: "Balcão", min: 0, status: "novo" });
+      d.acoes.pedidoLocal({
+        num: numero,
+        cliente: nome || "Balcão",
+        bairro: "Balcão",
+        itens: itens.map((i) => `${i.qtd}x ${i.nome}${i.obs ? ` (${i.obs})` : ""}`),
+        total,
+        pag: pagamentos[0]?.forma === "pix" ? "Pix pago" : pagamentos[0]?.forma === "dinheiro" ? "Dinheiro (troco p/ 100)" : "Maquininha",
+        modo: "Balcão",
+        min: 0,
+        status: "novo",
+      });
       return { numero, total, troco };
     },
     recarregar: carregar,
