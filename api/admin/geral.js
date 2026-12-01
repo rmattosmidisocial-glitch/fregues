@@ -1,6 +1,7 @@
 // Rotas do administrador do Freguês que precisam do servidor:
 //   acao "saude": confere se cada integração está funcionando (não devolve nenhuma chave)
 //   acao "ligar_webhook": cadastra no Asaas o aviso automático de pagamento (se ainda não existir)
+//   acao "conferir_asaas": compara as cobranças da Asaas (últimos 90 dias) com as faturas daqui
 //   acao "novo_admin": cria (ou liga) o login de outro administrador com senha provisória
 import { ASAAS_URL, SUPA_URL, asaas, corpoJson, garantirWebhook, hostWebhook, exigirAdmin, lerServidor, rpcServidor, erroServidor } from "../_lib/base.js";
 import { emailConfigurado } from "../_lib/email.js";
@@ -28,6 +29,41 @@ async function quemSou(req) {
     headers: { apikey: SERVICE, Authorization: `Bearer ${jwt}` },
   });
   return r.ok ? r.json() : null;
+}
+
+const PAGO_ASAAS = new Set(["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH"]);
+async function conferirAsaas() {
+  const desde = new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10);
+  const pagamentos = [];
+  for (let offset = 0; offset < 1000; offset += 100) {
+    const p = await asaas(`/payments?limit=100&offset=${offset}&dateCreated%5Bge%5D=${desde}`);
+    pagamentos.push(...(p.data || []));
+    if (!p.hasMore) break;
+  }
+  const faturas = await lerServidor("invoices", "select=id,org_id,competencia,vencimento,valor,status,pago_em,asaas_payment_id&asaas_payment_id=not.is.null");
+  const porId = new Map(faturas.map((f) => [f.asaas_payment_id, f]));
+  const pagasLa = [];
+  const pagasAqui = [];
+  const semFatura = [];
+  let bruto = 0;
+  let liquido = 0;
+  let pagos = 0;
+  for (const p of pagamentos) {
+    const f = porId.get(p.id);
+    const pago = PAGO_ASAAS.has(p.status);
+    if (pago) {
+      bruto += Number(p.value || 0);
+      liquido += Number(p.netValue ?? p.value ?? 0);
+      pagos++;
+    }
+    if (!f) {
+      if (p.status !== "DELETED") semFatura.push({ asaas_id: p.id, valor: Number(p.value), status: p.status, vencimento: p.dueDate, descricao: p.description || "" });
+      continue;
+    }
+    if (pago && f.status !== "paga") pagasLa.push({ fatura_id: f.id, org_id: f.org_id, valor: Number(f.valor), pago_em: p.clientPaymentDate || p.paymentDate, forma: p.billingType });
+    if (!pago && f.status === "paga" && p.status !== "REFUNDED") pagasAqui.push({ fatura_id: f.id, org_id: f.org_id, valor: Number(f.valor), status_asaas: p.status });
+  }
+  return { conferidas: pagamentos.length, pagas_la: pagasLa, pagas_aqui: pagasAqui, sem_fatura: semFatura.slice(0, 50), taxa_media: pagos ? Math.round(((bruto - liquido) / pagos) * 100) / 100 : null, bruto, liquido };
 }
 
 async function saude(host) {
@@ -98,6 +134,15 @@ export default async function handler(req, res) {
       return res.status(200).json({
         itens: await saude(hostWebhook(req)),
       });
+
+    if (acao === "conferir_asaas") {
+      if (!process.env.ASAAS_API_KEY) return res.status(400).json({ erro: "Falta ASAAS_API_KEY na Vercel" });
+      try {
+        return res.status(200).json(await conferirAsaas());
+      } catch (e) {
+        return res.status(400).json({ erro: `A Asaas recusou: ${e.message}` });
+      }
+    }
 
     if (acao === "ligar_webhook") {
       if (!process.env.ASAAS_API_KEY) return res.status(400).json({ erro: "Falta ASAAS_API_KEY na Vercel" });

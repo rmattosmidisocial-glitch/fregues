@@ -18,7 +18,13 @@ export function EnderecoLoja({ valor, mudar }: { valor: Endereco; mudar: (e: End
   const [digitarBairro, setDigitarBairro] = useState(false);
   const set = (p: Partial<Endereco>) => mudar({ ...valor, ...p });
 
-  const bairros = useMemo(() => bairrosDoMunicipio(valor.cidade).map((b) => b.properties.nome).sort((a, b) => a.localeCompare(b, "pt-BR")), [valor.cidade]);
+  const bairros = useMemo(
+    () =>
+      bairrosDoMunicipio(valor.cidade)
+        .map((b) => b.properties.nome)
+        .sort((a, b) => a.localeCompare(b, "pt-BR")),
+    [valor.cidade],
+  );
   const bairroNaLista = bairros.some((b) => norm(b) === norm(valor.bairro));
   const textoBairro = digitarBairro || !bairros.length || (!!valor.bairro && !bairroNaLista);
 
@@ -97,11 +103,7 @@ export function EnderecoLoja({ valor, mudar }: { valor: Endereco; mudar: (e: End
             )}
           </div>
         ) : (
-          <select
-            value={bairroNaLista ? bairros.find((b) => norm(b) === norm(valor.bairro)) : ""}
-            onChange={(e) => (e.target.value === OUTRO ? (setDigitarBairro(true), set({ bairro: "" })) : set({ bairro: e.target.value, lon: null, lat: null }))}
-            className={inp}
-          >
+          <select value={bairroNaLista ? bairros.find((b) => norm(b) === norm(valor.bairro)) : ""} onChange={(e) => (e.target.value === OUTRO ? (setDigitarBairro(true), set({ bairro: "" })) : set({ bairro: e.target.value, lon: null, lat: null }))} className={inp}>
             <option value="">Escolha o bairro ({bairros.length})</option>
             {bairros.map((b) => (
               <option key={b}>{b}</option>
@@ -149,7 +151,7 @@ export function EnderecoLoja({ valor, mudar }: { valor: Endereco; mudar: (e: End
                   interactive: false,
                 },
               ]}
-            mover
+              mover
               pins={ponto ? [{ coord: ponto, kind: "loja" }] : []}
               onPointClick={(c) => {
                 set({ lon: c[0], lat: c[1] });

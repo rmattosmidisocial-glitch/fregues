@@ -1,8 +1,11 @@
 import { MarcaDagua } from "../../components/MarcaDagua";
 import { SuporteAdmin } from "./SuporteAdmin";
+import { CrmVendas } from "./CrmVendas";
+import { FinanceiroPainel } from "./FinanceiroExtra";
+import { atrasado as leadAtrasado, paraHoje as leadHoje, useCrm } from "./crmDados";
 import { FichaSaude, NotaBadge, SaudeCarteira, useNotas } from "./AdminSaude";
 import { useEffect, useMemo, useState } from "react";
-import { LifeBuoy, BarChart3, Pencil, Settings, Trash2, Building2, Check, ChevronRight, CircleDollarSign, Clock, CreditCard, ExternalLink, History, LayoutDashboard, HeartPulse, Layers, LogOut, Pause, Play, Plus, Search, ShieldCheck, TrendingUp, X } from "lucide-react";
+import { LifeBuoy, BarChart3, Pencil, Settings, Trash2, Building2, Check, ChevronRight, CircleDollarSign, Clock, CreditCard, ExternalLink, History, LayoutDashboard, HeartPulse, Target, Layers, LogOut, Pause, Play, Plus, Search, ShieldCheck, TrendingUp, X } from "lucide-react";
 import { Logo } from "../../components/Logo";
 import { brl } from "../../data/mock";
 import { BotaoTema } from "../../tema";
@@ -39,7 +42,7 @@ const STATUS: Record<StatusAssin, { rotulo: string; cls: string; cor: string }> 
   },
 };
 
-type Aba = "visao" | "clientes" | "saude" | "financeiro" | "suporte" | "planos" | "relatorios" | "atividade" | "config";
+type Aba = "visao" | "clientes" | "saude" | "vendas" | "financeiro" | "suporte" | "planos" | "relatorios" | "atividade" | "config";
 
 const ATIVO = new Set(["ativa", "teste", "atrasada"]);
 function Pill({ s }: { s: StatusAssin }) {
@@ -935,6 +938,7 @@ export function Admin() {
   const [fPlano, setFPlano] = useState("todos");
   const [ordem, setOrdem] = useState<"vendas" | "recentes" | "vencimento" | "saude">("vendas");
   const notas = useNotas(a);
+  const crm = useCrm(a.admin === true && !a.carregando);
 
   const lista = useMemo(() => {
     const q = busca.trim().toLowerCase();
@@ -978,6 +982,7 @@ export function Admin() {
   const atrasados = a.clientes.filter((x) => !x.demo && x.status === "atrasada");
   const parados = a.clientes.filter((x) => !x.demo && x.status === "ativa" && x.ultimo_pedido && Date.now() - new Date(x.ultimo_pedido).getTime() > 7 * 86400000);
   const emRisco = a.clientes.filter((x) => !x.demo && ["ativa", "teste", "atrasada"].includes(x.status) && notas.get(x.org_id)?.n.faixa === "risco").length;
+  const paraChamar = crm.leads.filter((l) => leadAtrasado(l) || leadHoje(l)).length;
   const ticketMedio = v.clientes_ativos + v.atrasados ? v.mrr / (v.clientes_ativos + v.atrasados) : 0;
   const ITENS: { id: Aba; rotulo: string; icone: React.ReactNode }[] = [
     {
@@ -991,6 +996,7 @@ export function Admin() {
       icone: <Building2 className="h-5 w-5" />,
     },
     { id: "saude", rotulo: "Saúde", icone: <HeartPulse className="h-5 w-5" /> },
+    { id: "vendas", rotulo: "Vendas", icone: <Target className="h-5 w-5" /> },
     {
       id: "financeiro",
       rotulo: "Financeiro",
@@ -1059,6 +1065,11 @@ export function Admin() {
               className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition ${aba === i.id ? "bg-papel font-semibold text-carvao" : "text-areia hover:bg-grafite hover:text-papel"}`}
             >
               {i.icone} {i.rotulo}
+              {i.id === "vendas" && paraChamar > 0 && (
+                <span className="tabular ml-auto rounded-full bg-brasa px-2 text-[12px] font-bold text-carvao" title="Contatos para chamar hoje">
+                  {paraChamar}
+                </span>
+              )}
               {i.id === "saude" && emRisco > 0 && (
                 <span className="tabular ml-auto rounded-full bg-[#f0524a] px-2 text-[12px] font-bold text-white" title="Clientes em risco">
                   {emRisco}
@@ -1289,6 +1300,7 @@ export function Admin() {
               <p className="flex items-start gap-2 rounded-2xl bg-grafite p-4 text-[14px] text-areia">
                 <Clock className="mt-0.5 h-4 w-4 shrink-0 text-brasa" />A cobrança roda sozinha todo dia: fatura vencida há 3 dias deixa o cliente como atrasado, e com 15 dias de atraso a loja dele sai do ar até o pagamento.
               </p>
+              <FinanceiroPainel a={a} crm={crm} />
               <div className="overflow-x-auto rounded-3xl border border-linha bg-forno">
                 <table className="w-full min-w-[720px] text-[14px]">
                   <thead>
@@ -1344,6 +1356,7 @@ export function Admin() {
           )}
 
           {aba === "saude" && <SaudeCarteira a={a} abrir={setSel} />}
+          {aba === "vendas" && <CrmVendas a={a} crm={crm} />}
           {aba === "suporte" && <SuporteAdmin modo={a.modo} />}
           {aba === "planos" && <PlanosAdmin a={a} />}
 

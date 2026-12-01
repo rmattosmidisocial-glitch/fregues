@@ -888,6 +888,52 @@ function Duvidas() {
   );
 }
 
+/** Formulário "Quero ver o Freguês": cai direto no CRM de vendas do Admin. */
+function FormContato() {
+  const [f, setF] = useState({ loja: "", responsavel: "", telefone: "", bairro: "", site: "" });
+  const [estado, setEstado] = useState<"livre" | "enviando" | "ok">("livre");
+  const [erro, setErro] = useState("");
+  const campo = "w-full rounded-xl border border-linha bg-carvao px-4 py-3 text-[16px] text-papel placeholder:text-fumo focus:border-brasa focus:outline-none";
+  if (estado === "ok")
+    return (
+      <p className="mt-6 flex items-start gap-2 rounded-2xl bg-[#e2f2ea] p-4 text-[16px] font-semibold text-[#1b6149]">
+        <Check className="mt-0.5 h-5 w-5 shrink-0" /> Recebemos! Vamos te chamar no WhatsApp para marcar a demonstração.
+      </p>
+    );
+  return (
+    <form
+      className="mt-6 space-y-2.5"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setErro("");
+        if (f.loja.trim().length < 2 || f.telefone.replace(/\D/g, "").length < 10) return setErro("Informe o nome da casa e um WhatsApp com DDD.");
+        setEstado("enviando");
+        try {
+          const r = await fetch("https://app.usefregues.com.br/api/cobranca/lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(f) });
+          const c = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(c.erro || "falhou");
+          setEstado("ok");
+        } catch (x) {
+          setEstado("livre");
+          setErro(x instanceof Error && x.message !== "falhou" ? x.message : "Não consegui enviar agora. Chame no WhatsApp.");
+        }
+      }}
+    >
+      <input aria-label="Nome da casa" placeholder="Nome da sua casa" value={f.loja} onChange={(e) => setF({ ...f, loja: e.target.value })} className={campo} />
+      <input aria-label="Seu nome" placeholder="Seu nome" value={f.responsavel} onChange={(e) => setF({ ...f, responsavel: e.target.value })} className={campo} />
+      <div className="grid gap-2.5 sm:grid-cols-2">
+        <input aria-label="WhatsApp" inputMode="tel" placeholder="WhatsApp com DDD" value={f.telefone} onChange={(e) => setF({ ...f, telefone: e.target.value })} className={campo} />
+        <input aria-label="Bairro" placeholder="Bairro" value={f.bairro} onChange={(e) => setF({ ...f, bairro: e.target.value })} className={campo} />
+      </div>
+      <input tabIndex={-1} autoComplete="off" aria-hidden="true" value={f.site} onChange={(e) => setF({ ...f, site: e.target.value })} className="absolute left-[-9999px] h-0 w-0 opacity-0" />
+      {erro && <p className="text-[14px] font-semibold text-tomate">{erro}</p>}
+      <button disabled={estado === "enviando"} className="flex w-full items-center justify-center gap-2 rounded-full bg-brasa py-4 text-[17px] font-bold text-carvao transition hover:bg-mostarda disabled:opacity-60">
+        {estado === "enviando" ? "Enviando…" : "Quero ver o Freguês"}
+      </button>
+    </form>
+  );
+}
+
 export function Site() {
   return (
     <div className="tema-claro relative min-h-screen bg-carvao text-papel">
@@ -1040,8 +1086,9 @@ export function Site() {
             <div className="self-start rounded-3xl border border-linha bg-forno p-8 text-papel">
               <p className="font-display text-[26px] font-extrabold leading-tight">Veja o Freguês na sua casa</p>
               <p className="mt-2 text-[16px] text-areia">Mostramos o sistema com o cardápio e os bairros da sua casa em 20 minutos.</p>
-              <a href={WHATS} target="_blank" rel="noreferrer" className="mt-6 flex items-center justify-center gap-2 rounded-full bg-brasa py-4 text-[17px] font-bold text-carvao transition hover:bg-mostarda">
-                Chamar no WhatsApp <ArrowUpRight className="h-5 w-5" />
+              <FormContato />
+              <a href={WHATS} target="_blank" rel="noreferrer" className="mt-3 flex items-center justify-center gap-2 rounded-full border-2 border-papel py-3 text-[16px] font-bold transition hover:bg-papel hover:text-carvao">
+                Prefiro chamar no WhatsApp <ArrowUpRight className="h-5 w-5" />
               </a>
               <p className="tabular mt-6 flex items-center gap-2 text-[18px] font-semibold">
                 <MessageCircle className="h-5 w-5 text-brasa" /> (21) 96764-0607
