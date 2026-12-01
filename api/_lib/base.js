@@ -4,7 +4,12 @@ import crypto from "node:crypto";
 export const SUPA_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const ANON = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
 const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY;
-const ASAAS_KEY = process.env.ASAAS_API_KEY;
+// limpa erros comuns de colagem: espaço, quebra de linha, aspas e o "$" do começo que some ao copiar
+const ASAAS_KEY = (() => {
+  const k = (process.env.ASAAS_API_KEY || "").trim().replace(/^["']|["']$/g, "").trim();
+  if (!k) return undefined;
+  return k.startsWith("aact_") ? "$" + k : k;
+})();
 // chave de sandbox começa com $aact_hmlg; produção com $aact_prod
 export const ASAAS_URL = process.env.ASAAS_API_URL || (ASAAS_KEY && ASAAS_KEY.includes("_prod_") ? "https://api.asaas.com/v3" : "https://api-sandbox.asaas.com/v3");
 
