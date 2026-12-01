@@ -23,6 +23,16 @@ export function ChatLoja({ subir, pedido, cancelar }: { subir: boolean; pedido?:
   useEffect(() => {
     fim.current?.scrollIntoView({ block: "end" });
   }, [msgs.length, aberto]);
+  // outra parte da loja pede para abrir a conversa já com um texto (ex.: corrigir o endereço em vez de cancelar)
+  useEffect(() => {
+    const abrir = (e: Event) => {
+      setAberto(true);
+      const t = (e as CustomEvent<{ texto?: string }>).detail?.texto;
+      if (t) setTexto(t);
+    };
+    window.addEventListener("fregues-chat", abrir);
+    return () => window.removeEventListener("fregues-chat", abrir);
+  }, []);
   // abriu o chat pela tela do pedido: liga a conversa ao pedido uma vez
   useEffect(() => {
     if (!aberto || !pedido || ligado === pedido.id || !supabase || pedido.id.startsWith("demo")) return;

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChatLoja } from "./ChatLoja";
+import { useCrescer } from "../../data/crescer";
 import { AvaliarPedido, AvaliarPeloLink } from "./Avaliar";
 import { estiloDaMarca } from "../../lib/cor";
 import { avisar, avisosLigados, avisosSuportados, pedirAvisos } from "../../lib/avisos";
@@ -407,11 +408,11 @@ export function Loja() {
     setErroCanc("");
   }, [pedido?.id]);
   const cancelado = (canc?.status as string) === "cancelado";
-  async function cancelarPedido() {
+  async function cancelarPedido(motivo = "") {
     if (!pedido) return;
     setCancelando("enviando");
     setErroCanc("");
-    const r = await d.acoes.clienteCancelar(pedido.id, "");
+    const r = await d.acoes.clienteCancelar(pedido.id, motivo);
     setCancelando("");
     if (r.erro) return setErroCanc(r.erro);
     if (d.modo === "demo") return setCanc({ status: "cancelado" as StatusPublico["status"], pago, canceladoPor: "cliente", estorno: pago ? "feito" : null, estornoValor: pedido.total });
@@ -1139,18 +1140,7 @@ export function Loja() {
                       ) : canc?.cancelamentoRecusado ? (
                         <p className="rounded-2xl bg-[#f3e8d8] p-4 text-[14px] text-[#5a4c41]">A loja não pôde cancelar: seu pedido já está sendo preparado. Se precisar, fale com a loja pelo chat.</p>
                       ) : cancelando === "confirmar" ? (
-                        <div className="rounded-2xl border border-[#eadccb] p-4 text-[14px]">
-                          <p className="font-semibold">{passo === 1 ? "Cancelar o pedido?" : "Pedir o cancelamento à loja?"}</p>
-                          <p className="mt-1 text-[#5a4c41]">{passo === 1 ? "A loja ainda não começou. O pedido é cancelado na hora." : "A loja já está preparando. Ela vai responder se ainda dá para cancelar."}</p>
-                          <div className="mt-3 flex gap-2">
-                            <button onClick={cancelarPedido} className="flex-1 rounded-full bg-[#b42318] py-2.5 font-semibold text-white">
-                              {passo === 1 ? "Sim, cancelar" : "Pedir cancelamento"}
-                            </button>
-                            <button onClick={() => setCancelando("")} className="flex-1 rounded-full border border-[#eadccb] py-2.5 font-semibold">
-                              Voltar
-                            </button>
-                          </div>
-                        </div>
+                        <AssistenteCancelamento passo={passo} loja={LOJA.nome} previsao={pedido ? `${pedido.tempo_min + extra}–${pedido.tempo_max + extra} min` : tempo} confirmar={cancelarPedido} voltar={() => setCancelando("")} />
                       ) : (
                         <button disabled={cancelando === "enviando"} onClick={() => setCancelando("confirmar")} className="w-full text-[14px] font-semibold text-[#b42318] underline-offset-4 hover:underline">
                           {cancelando === "enviando" ? "Enviando…" : passo === 1 ? "Cancelar pedido" : "Pedir cancelamento"}
@@ -1299,5 +1289,116 @@ function AvisarBairro({ ponto, nome, telInicial, bairro }: { ponto: [number, num
       </div>
       {erro && <p className="mt-1 text-[12px] text-[#9b2c1f]">{erro}</p>}
     </form>
+  );
+}
+
+/* ---------- Atendente no cancelamento: pergunta o motivo e, quando dá, resolve sem cancelar ---------- */
+type Motivo = { id: string; rotulo: string; oferta?: string; alternativa?: string; chat?: string };
+const MOTIVOS = (passo: number, previsao: string): Motivo[] => [
+  { id: "demora", rotulo: "Está demorando", oferta: passo === 1 ? `A loja ainda vai aceitar o seu pedido. A previsão é de ${previsao}.` : `Seu pedido já está sendo preparado, com previsão de ${previsao}.`, alternativa: "Vou esperar" },
+  { id: "errado", rotulo: "Pedi algo errado", oferta: "Se a cozinha ainda não fez, dá para trocar o item sem cancelar o pedido.", alternativa: "Pedir a troca à loja", chat: "Quero trocar um item do meu pedido: " },
+  { id: "endereco", rotulo: "Endereço errado", oferta: "Dá para corrigir o endereço sem cancelar o pedido.", alternativa: "Mandar o endereço certo", chat: "O endereço do meu pedido está errado. O certo é: " },
+  { id: "pagamento", rotulo: "Trocar o pagamento", oferta: "Dá para trocar a forma de pagamento sem cancelar o pedido.", alternativa: "Falar com a loja", chat: "Quero trocar a forma de pagamento do meu pedido para: " },
+  { id: "desisti", rotulo: "Não quero mais" },
+  { id: "outro", rotulo: "Outro motivo" },
+];
+/** Entende o motivo escrito pelo cliente (mesmo jeito da atendente da loja). */
+function entenderMotivo(t: string): string | null {
+  const x = t
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  if (/demor|atras|tempo|esperando|nao chega|nunca chega/.test(x)) return "demora";
+  if (/endereco|rua|numero|bairro|cep|casa errad/.test(x)) return "endereco";
+  if (/errad|trocar|troca|faltou|esqueci|tirar|sem cebola|adicionar/.test(x)) return "errado";
+  if (/pix|cartao|dinheiro|pagamento|pagar|troco/.test(x)) return "pagamento";
+  return null;
+}
+
+function AssistenteCancelamento({ passo, loja, previsao, confirmar, voltar }: { passo: number; loja: string; previsao: string; confirmar: (motivo: string) => void; voltar: () => void }) {
+  const nome = useCrescer((s) => s.ajustes.nomeAtendente) || "atendente";
+  const lista = MOTIVOS(passo, previsao);
+  const [motivo, setMotivo] = useState<Motivo | null>(null);
+  const [escrito, setEscrito] = useState("");
+  const [escrevendo, setEscrevendo] = useState(false);
+  const [decidiu, setDecidiu] = useState(false); // viu a oferta e quer cancelar mesmo
+  const textoMotivo = motivo ? escrito.trim() || motivo.rotulo : "";
+  const bolha = "max-w-[90%] rounded-2xl rounded-tl-sm bg-[#efe3d3] px-3.5 py-2.5 text-[14px] leading-relaxed text-carvao";
+  const chip = "rounded-full border border-[#d9c6b1] bg-white px-3 py-1.5 text-[13px] font-semibold text-carvao";
+  const abrirChat = (texto: string) => window.dispatchEvent(new CustomEvent("fregues-chat", { detail: { texto } }));
+
+  function escolher(m: Motivo) {
+    if (m.id === "outro") return setEscrevendo(true);
+    setMotivo(m);
+  }
+  function enviarEscrito() {
+    if (!escrito.trim()) return;
+    const id = entenderMotivo(escrito);
+    setEscrevendo(false);
+    setMotivo(id ? { ...lista.find((x) => x.id === id)!, rotulo: escrito.trim() } : { id: "outro", rotulo: "Outro motivo" });
+  }
+
+  const pronto = motivo && (!motivo.oferta || decidiu);
+  return (
+    <div className="space-y-2.5 rounded-2xl border border-[#eadccb] bg-[#fffaf2] p-4">
+      <p className={bolha}>
+        Poxa, que pena! 😕 Sou a {nome}, da {loja}. Me conta o motivo? Assim a gente resolve mais rápido.
+      </p>
+      {!motivo && !escrevendo && (
+        <div className="flex flex-wrap gap-1.5">
+          {lista.map((m) => (
+            <button key={m.id} onClick={() => escolher(m)} className={chip}>
+              {m.rotulo}
+            </button>
+          ))}
+        </div>
+      )}
+      {escrevendo && (
+        <div className="flex gap-2">
+          <input autoFocus value={escrito} onChange={(e) => setEscrito(e.target.value)} onKeyDown={(e) => e.key === "Enter" && enviarEscrito()} placeholder="Escreva o motivo" aria-label="Motivo do cancelamento" className="min-w-0 flex-1 rounded-full border border-[#e3d3bf] bg-white px-4 py-2 text-[14px] text-carvao" />
+          <button onClick={enviarEscrito} className="rounded-full bg-carvao px-4 py-2 text-[14px] font-semibold text-papel">
+            Enviar
+          </button>
+        </div>
+      )}
+      {motivo && <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-tr-sm bg-carvao px-3.5 py-2 text-[14px] text-papel">{motivo.id === "outro" ? escrito.trim() || "Outro motivo" : motivo.rotulo}</p>}
+      {motivo?.oferta && !decidiu && (
+        <>
+          <p className={bolha}>{motivo.oferta}</p>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              onClick={() => {
+                if (motivo.chat) abrirChat(motivo.chat);
+                voltar();
+              }}
+              className="rounded-full bg-manjericao px-3 py-1.5 text-[13px] font-bold text-white"
+            >
+              {motivo.alternativa}
+            </button>
+            <button onClick={() => setDecidiu(true)} className={chip}>
+              Quero cancelar mesmo
+            </button>
+          </div>
+        </>
+      )}
+      {pronto && (
+        <>
+          <p className={bolha}>{passo === 1 ? "Certo. A loja ainda não começou, então o cancelamento é na hora. Confirma?" : "Entendi. A loja já está preparando, então eu passo o seu pedido de cancelamento com o motivo e ela responde aqui. Confirma?"}</p>
+          <div className="flex gap-2">
+            <button onClick={() => confirmar(textoMotivo)} className="flex-1 rounded-full bg-[#b42318] py-2.5 text-[14px] font-semibold text-white">
+              {passo === 1 ? "Sim, cancelar" : "Pedir cancelamento"}
+            </button>
+            <button onClick={voltar} className="flex-1 rounded-full border border-[#eadccb] py-2.5 text-[14px] font-semibold text-carvao">
+              Desistir
+            </button>
+          </div>
+        </>
+      )}
+      {!motivo && !escrevendo && (
+        <button onClick={voltar} className="text-[13px] font-semibold text-[#5a4c41] underline-offset-4 hover:underline">
+          Voltar
+        </button>
+      )}
+    </div>
   );
 }
