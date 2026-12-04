@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
-import { LifeBuoy, Activity, Armchair, Calculator, BookOpen, ChefHat, ClipboardList, ExternalLink, Link2, Lock, LogOut, Map as MapIcon, UserRound, MessagesSquare, Settings, Sparkles, Users, Workflow, X, BarChart3, TrendingDown } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { LifeBuoy, Activity, Armchair, Calculator, BookOpen, ChefHat, ClipboardList, Link2, Lock, LogOut, Map as MapIcon, UserRound, MessagesSquare, Settings, Sparkles, Users, Workflow, X, BarChart3, TrendingDown, ChevronUp, ChevronDown, Moon, Sun, Store } from "lucide-react";
 import { useCrescer } from "../../data/crescer";
 import { useSalao } from "../../data/salao";
 import { useAtendimentoPainel } from "../../data/atendimento";
 import { useFormulariosPainel } from "../../data/formularios";
 import { useLinksPainel } from "../../data/links";
-import { BotaoTema } from "../../tema";
+import { definirTema, useTema } from "../../tema";
 import { Atendimento } from "./Atendimento";
 import { Automacoes } from "./Automacoes";
 import { Formularios } from "./Formularios";
@@ -62,6 +62,81 @@ const POR_PAPEL: Record<string, Rota[]> = {
   entregador: ["pedidos"],
 };
 
+type Acao = { rotulo: string; icone: React.ReactNode; href?: string; onClick?: () => void; perigo?: boolean };
+
+/** Um botão só para a conta: minha loja, tema, ajuda, configurações, minha conta e sair. Abre para cima (menu lateral) ou para baixo (celular). */
+function MenuConta({ titulo, subtitulo, acoes, paraBaixo }: { titulo: string; subtitulo: string; acoes: Acao[]; paraBaixo?: boolean }) {
+  const [aberto, setAberto] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!aberto) return;
+    const fora = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setAberto(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setAberto(false);
+    document.addEventListener("mousedown", fora);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", fora);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [aberto]);
+  const inicial = (titulo.trim()[0] || "F").toUpperCase();
+  const Seta = paraBaixo ? ChevronDown : ChevronUp;
+  return (
+    <div ref={ref} className={`relative ${paraBaixo ? "" : "min-w-0 flex-1"}`}>
+      <button
+        onClick={() => setAberto(!aberto)}
+        aria-haspopup="menu"
+        aria-expanded={aberto}
+        aria-label="Menu da conta"
+        className={paraBaixo ? "grid h-9 w-9 place-items-center rounded-full bg-grafite font-display text-[15px] font-bold" : `flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left transition ${aberto ? "bg-grafite" : "hover:bg-grafite"}`}
+      >
+        {paraBaixo ? (
+          inicial
+        ) : (
+          <>
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-grafite font-display text-[15px] font-bold">{inicial}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[14px] font-semibold">{titulo}</span>
+              <span className="block truncate text-[12px] text-areia">{subtitulo}</span>
+            </span>
+            <Seta className="h-4 w-4 shrink-0 text-areia" />
+          </>
+        )}
+      </button>
+      {aberto && (
+        <div role="menu" className={`menu-solido absolute z-50 w-[236px] rounded-2xl border border-linha p-1.5 shadow-2xl ${paraBaixo ? "right-0 top-11" : "bottom-full left-0 mb-2"}`}>
+          {paraBaixo && (
+            <p className="border-b border-linha px-3 pb-2 pt-1.5">
+              <span className="block truncate text-[14px] font-semibold">{titulo}</span>
+              <span className="block truncate text-[12px] text-areia">{subtitulo}</span>
+            </p>
+          )}
+          {acoes.map((a) => {
+            const cls = `flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[14px] transition hover:bg-grafite ${a.perigo ? "text-tomate" : "text-papel"}`;
+            return a.href ? (
+              <a key={a.rotulo} role="menuitem" href={a.href} onClick={() => setAberto(false)} className={cls}>
+                {a.icone} {a.rotulo}
+              </a>
+            ) : (
+              <button
+                key={a.rotulo}
+                role="menuitem"
+                onClick={() => {
+                  setAberto(false);
+                  a.onClick?.();
+                }}
+                className={cls}
+              >
+                {a.icone} {a.rotulo}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function PainelLayout({ rota }: { rota: Rota }) {
   const [copiloto, setCopiloto] = useState(false);
   const [conta, setConta] = useState(false);
@@ -70,7 +145,21 @@ export function PainelLayout({ rota }: { rota: Rota }) {
   const [imprimirAuto] = usePref("pedidos-imprimir", false);
   const restrito = d.modo === "real" && d.papel ? POR_PAPEL[d.papel] : undefined;
   // Relatórios é opcional: só aparece quando o dono liga em Configurações
-  const ITENS_VIS = (restrito ? ITENS.filter((i) => restrito.includes(i.rota)) : ITENS).filter((i) => i.rota !== "relatorios" || d.modo === "demo" || d.loja.relatorios_ativo);
+  const tema = useTema();
+  const TODOS_VIS = (restrito ? ITENS.filter((i) => restrito.includes(i.rota)) : ITENS).filter((i) => i.rota !== "relatorios" || d.modo === "demo" || d.loja.relatorios_ativo);
+  // Configurações sai da lista de abas e vai para o menu da conta, sobrando espaço para as abas do dia a dia
+  const ITENS_VIS = TODOS_VIS.filter((i) => i.rota !== "config");
+  const temConfig = TODOS_VIS.some((i) => i.rota === "config");
+  const acoesConta: Acao[] = [
+    ...(!restrito ? [{ rotulo: "Minha loja", icone: <Store className="h-4 w-4" />, href: "#loja" }] : []),
+    { rotulo: tema === "noturno" ? "Modo claro" : "Modo escuro", icone: tema === "noturno" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />, onClick: () => definirTema(tema === "noturno" ? "claro" : "noturno") },
+    { rotulo: "Ajuda e suporte", icone: <LifeBuoy className="h-4 w-4" />, onClick: () => setAjuda(true) },
+    ...(temConfig ? [{ rotulo: "Configurações", icone: <Settings className="h-4 w-4" />, href: "#config" }] : []),
+    ...(d.sessao ? [{ rotulo: "Minha conta", icone: <UserRound className="h-4 w-4" />, onClick: () => setConta(true) }] : []),
+    ...(d.sessao ? [{ rotulo: "Sair", icone: <LogOut className="h-4 w-4" />, onClick: () => d.acoes.sair(), perigo: true }] : []),
+  ];
+  const nomeConta = (d.sessao?.user.user_metadata?.nome as string | undefined) || d.sessao?.user.email?.split("@")[0] || d.loja.nome || "Minha conta";
+  const papelConta = d.modo === "demo" ? "Demonstração" : ({ dono: "Dono", gerente: "Gerente", caixa: "Caixa", cozinha: "Cozinha", garcom: "Garçom", entregador: "Entregador" }[d.papel ?? "dono"] ?? "Equipe");
   const chefe = !restrito; // dono e gerente
   // partes que dependem do plano
   const MODULO_DA_ROTA: Partial<Record<Rota, Modulo>> = { automacoes: "automacoes", formularios: "formularios", links: "links" };
@@ -195,27 +284,11 @@ export function PainelLayout({ rota }: { rota: Rota }) {
             );
           })}
         </nav>
-        <div className="mt-3 space-y-1.5">
+        <div className="mt-3 flex items-center gap-2 border-t border-linha pt-3">
+          <MenuConta titulo={nomeConta} subtitulo={papelConta} acoes={acoesConta} />
           {chefe && (
-            <button onClick={() => setCopiloto(true)} className="flex w-full items-center gap-3 rounded-xl bg-brasa px-3 py-3 text-[15px] font-semibold text-carvao transition hover:bg-mostarda">
-              <Sparkles className="h-5 w-5" /> Copiloto Chef
-            </button>
-          )}
-          <button onClick={() => setAjuda(true)} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[14px] text-areia hover:text-papel">
-            <LifeBuoy className="h-4 w-4" /> Ajuda e suporte
-          </button>
-          <a href="#loja" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-[14px] text-areia hover:text-papel">
-            <ExternalLink className="h-4 w-4" /> Ver minha loja
-          </a>
-          <BotaoTema rotulo />
-          {d.sessao && (
-            <button onClick={() => setConta(true)} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[14px] text-areia hover:text-papel">
-              <UserRound className="h-4 w-4" /> Minha conta
-            </button>
-          )}
-          {d.sessao && (
-            <button onClick={() => d.acoes.sair()} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[14px] text-areia hover:text-papel">
-              <LogOut className="h-4 w-4" /> Sair
+            <button onClick={() => setCopiloto(true)} aria-label="Copiloto Chef" title="Copiloto Chef" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brasa text-carvao transition hover:bg-mostarda">
+              <Sparkles className="h-5 w-5" />
             </button>
           )}
         </div>
@@ -225,20 +298,12 @@ export function PainelLayout({ rota }: { rota: Rota }) {
         <header className="sticky top-0 z-30 flex items-center justify-between border-b border-linha bg-carvao/90 px-4 py-3 backdrop-blur md:hidden">
           <Logo />
           <span className="flex items-center gap-2">
-            <BotaoTema />
-            <button onClick={() => setAjuda(true)} aria-label="Ajuda e suporte" className="grid h-9 w-9 place-items-center rounded-full border border-linha text-areia">
-              <LifeBuoy className="h-4 w-4" />
-            </button>
-            {d.sessao && (
-              <button onClick={() => setConta(true)} aria-label="Minha conta" className="grid h-9 w-9 place-items-center rounded-full border border-linha text-areia">
-                <UserRound className="h-4 w-4" />
-              </button>
-            )}
             {chefe && (
               <button onClick={() => setCopiloto(true)} className="flex items-center gap-2 rounded-full bg-brasa px-3 py-2 text-[14px] font-semibold text-carvao">
                 <Sparkles className="h-4 w-4" /> Copiloto
               </button>
             )}
+            <MenuConta titulo={nomeConta} subtitulo={papelConta} acoes={acoesConta} paraBaixo />
           </span>
         </header>
         <main className="mx-auto max-w-[1280px] px-4 py-6 md:px-8 md:py-8">

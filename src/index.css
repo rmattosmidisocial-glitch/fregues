@@ -258,3 +258,8 @@ body:has(.fixed.inset-0.z-50) .nav-inferior {
 .loja-vidro input::placeholder, .loja-vidro textarea::placeholder { color: rgb(255 246 235 / 0.4); }
 .loja-vidro select option { background: #1c1512; color: #fff6eb; }
 .loja-vidro .bg-\[\#fffaf2\]\/95 { background-color: rgb(18 13 11 / 0.72); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+
+/* menu suspenso sempre opaco (no modo noturno o fundo dos cartões é translúcido) */
+.menu-solido { background: #ffffff; }
+.tema-escuro .menu-solido { background: #2b211d; }
+.noturno .menu-solido { background: #1f1713; }
