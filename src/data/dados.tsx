@@ -739,7 +739,8 @@ export function DadosProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       // tem loja, mas o endereço é de outra: vai para a dele (só no painel; nas telas públicas, como a loja de outro restaurante, fica onde está)
-      const publica = /^#(loja|mesa|bio|pesquisa|termos|privacidade)/.test(window.location.hash);
+      // endereço curto da loja (app.../tobrocado ou tobrocado.dominio, sem #) também é tela pública
+      const publica = /^#(loja|mesa|bio|pesquisa|termos|privacidade)/.test(window.location.hash) || (!window.location.hash.replace("#", "") && !!slugDoEndereco);
       if (orgs.length && !publica) {
         const { data: st } = await supabase.from("stores").select("slug").in("org_id", orgs).order("created_at").limit(1);
         const slug = st?.[0]?.slug;
