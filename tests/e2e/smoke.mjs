@@ -14,7 +14,7 @@ for (let i = 0; i < 50; i++) {
 
 const TELAS = [
   ["loja", "Voltar ao painel"],
-  ["painel", "Copiloto"],
+  ["painel", "Precisa de você"],
   ["pedidos", "Pedidos"],
   ["caixa", "Caixa"],
   ["salao", "Mesa"],
