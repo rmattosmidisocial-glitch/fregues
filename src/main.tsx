@@ -5,6 +5,7 @@ import "./tema";
 import { useRota } from "./router";
 import { DadosProvider } from "./data/dados";
 import { iniciarMonitor, registrarErro } from "./lib/monitor";
+import { vigiarVersao } from "./lib/versao";
 
 // Cada área é baixada só quando abre: o cliente que vai pedir não carrega o painel nem a administração.
 const PainelLayout = lazy(() => import("./pages/painel/Layout").then((m) => ({ default: m.PainelLayout })));
@@ -36,6 +37,7 @@ window.addEventListener("vite:preloadError", (ev) => {
 });
 
 iniciarMonitor();
+vigiarVersao();
 
 const Abrindo = () => <div className="grid min-h-screen place-items-center bg-carvao text-areia">Abrindo…</div>;
 
