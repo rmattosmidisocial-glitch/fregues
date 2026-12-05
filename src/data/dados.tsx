@@ -101,6 +101,8 @@ export type Loja = typeof M.LOJA & {
   pagamento_online_ok?: boolean;
   /** aceita Pix pago na entrega enquanto não cadastra a chave Pix */
   pix_na_entrega?: boolean;
+  /** distância em linha reta × este fator ≈ caminho pelas ruas (1 = linha reta) */
+  fator_trajeto?: number;
   /** Pixel da Meta (anúncios no Facebook e Instagram) */
   meta_pixel_id?: string | null;
   /** API de Conversões ligada (token conferido no servidor) */
@@ -280,6 +282,7 @@ type Dados = {
           | "pagamento_online_ok"
           | "meta_pixel_id"
           | "pix_na_entrega"
+          | "fator_trajeto"
           | "meta_capi"
           | "whatsapp_ativo"
           | "whatsapp_ok"
@@ -528,7 +531,7 @@ export function DadosProvider({ children }: { children: React.ReactNode }) {
     const { data: s, error } = await supabase
       .from("stores")
       .select(
-        "id,nome,slug,bairro,cidade,lon,lat,nota,avaliacoes,horario,aberta,publicada,demonstracao,pix_chave,pix_nome,pix_cidade,descricao,whatsapp,instagram,logo_url,capa_url,rua,numero,cep,horarios,pausa_ate,extra_min,extra_ate,aceita_pix,aceita_cartao,aceita_dinheiro,entrega_ativa,retirada_ativa,pedido_minimo_geral,taxa_embalagem,cashback_ativo,cashback_percentual,cashback_minimo_uso,cashback_validade_dias,servico_padrao,couvert_padrao,org_id,relatorios_ativo,prejuizo_alerta,cardapios_duplos,cardapio_ativo,cardapio_nomes,cardapio_auto,cardapio_horas,pagamento_online,pagamento_online_ok,pix_na_entrega,meta_pixel_id,meta_capi,whatsapp_ativo,whatsapp_ok,whatsapp_eventos,nfce_ativo,nfce_ok,nfce_automatica,nfce_cnpj,nfce_producao,nfce_ncm,cor_marca,maquininha_ativo,maquininha_provedor,maquininha_aparelhos",
+        "id,nome,slug,bairro,cidade,lon,lat,nota,avaliacoes,horario,aberta,publicada,demonstracao,pix_chave,pix_nome,pix_cidade,descricao,whatsapp,instagram,logo_url,capa_url,rua,numero,cep,horarios,pausa_ate,extra_min,extra_ate,aceita_pix,aceita_cartao,aceita_dinheiro,entrega_ativa,retirada_ativa,pedido_minimo_geral,taxa_embalagem,cashback_ativo,cashback_percentual,cashback_minimo_uso,cashback_validade_dias,servico_padrao,couvert_padrao,org_id,relatorios_ativo,prejuizo_alerta,cardapios_duplos,cardapio_ativo,cardapio_nomes,cardapio_auto,cardapio_horas,pagamento_online,pagamento_online_ok,pix_na_entrega,fator_trajeto,meta_pixel_id,meta_capi,whatsapp_ativo,whatsapp_ok,whatsapp_eventos,nfce_ativo,nfce_ok,nfce_automatica,nfce_cnpj,nfce_producao,nfce_ncm,cor_marca,maquininha_ativo,maquininha_provedor,maquininha_aparelhos",
       )
       .eq("slug", SLUG)
       .single();
@@ -549,6 +552,7 @@ export function DadosProvider({ children }: { children: React.ReactNode }) {
       aberto: s.aberta,
       pedido_minimo_geral: Number(s.pedido_minimo_geral ?? 0),
       taxa_embalagem: Number(s.taxa_embalagem ?? 0),
+      fator_trajeto: Number(s.fator_trajeto ?? 1),
       cashback_percentual: Number(s.cashback_percentual ?? 0),
       cashback_minimo_uso: Number(s.cashback_minimo_uso ?? 0),
     } as Loja);
@@ -1230,7 +1234,7 @@ export function DadosProvider({ children }: { children: React.ReactNode }) {
         let z = bairroLocalId ? zonas.find((x) => x.bairros.includes(bairroLocalId)) : undefined;
         const bairro = bairroLocalId ? nomeBairro(bairroLocalId) : null;
         // bairro dividido pelo km nos dois sentidos: vale a menor zona por km que cobre a distância real
-        const dist = loja.coord ? distanciaKm(loja.coord as [number, number], coord) : null;
+        const dist = loja.coord ? distanciaKm(loja.coord as [number, number], coord) * (loja.fator_trajeto ?? 1) : null;
         let porKm = false;
         if (z?.raioKm && dist != null) {
           const pelaDistancia = zonas.filter((x) => x.raioKm && dist <= x.raioKm).sort((a, b) => a.raioKm! - b.raioKm!)[0];

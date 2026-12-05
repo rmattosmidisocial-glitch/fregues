@@ -35,8 +35,9 @@ export function MapaAtuacao() {
   const { show, Toast } = useToast();
 
   const zonaDoBairro = (id: string) => zonas.find((z) => z.bairros.includes(id));
-  // distância em linha reta do restaurante até o centro do bairro
-  const distBairro = (f: Feature) => distanciaKm(LOJA.coord, centroide(f));
+  // distância do restaurante até o centro do bairro: linha reta × fator de trajeto da loja
+  const F = LOJA.fator_trajeto ?? 1;
+  const distBairro = (f: Feature) => distanciaKm(LOJA.coord, centroide(f)) * F;
   // zona que já cobre o bairro só pela distância (zonas com raio em km)
   // (zonas por km já marcam os bairros sozinhas; o que vale é o que está marcado)
   const zonaPorRaio = (_f: Feature): Zona | undefined => undefined;
@@ -47,7 +48,7 @@ export function MapaAtuacao() {
   const SEM_ENTREGA = "#2a201a";
   const zonasKm = [...zonas].filter((x) => x.raioKm).sort((a, b) => a.raioKm! - b.raioKm!);
   const porKm = (f: Feature) => !!zonaDoBairro(f.properties.id)?.raioKm && zonasKm.length > 0;
-  const cortesDoBairro = (f: Feature) => (porKm(f) ? zonasKm.map((z, i) => ({ km: z.raioKm!, cor: zonasKm[i + 1]?.cor ?? SEM_ENTREGA })) : null);
+  const cortesDoBairro = (f: Feature) => (porKm(f) ? zonasKm.map((z, i) => ({ km: z.raioKm! / F, cor: zonasKm[i + 1]?.cor ?? SEM_ENTREGA })) : null);
   const ativos = zonas.reduce((s, z) => s + z.bairros.length, 0);
   const munInteiros = zonas.reduce((s, z) => s + (z.municipios?.length ?? 0), 0);
 
@@ -251,7 +252,7 @@ export function MapaAtuacao() {
             heat={mun && calor ? heat : []}
             pins={[{ coord: LOJA.coord, kind: "loja" }]}
             mover
-            circulos={mun ? zonas.filter((z) => z.raioKm).map((z) => ({ centro: LOJA.coord, raioKm: z.raioKm!, cor: z.cor, rotulo: `${km(z.raioKm!)} km` })) : []}
+            circulos={mun ? zonas.filter((z) => z.raioKm).map((z) => ({ centro: LOJA.coord, raioKm: z.raioKm! / F, cor: z.cor, rotulo: `${km(z.raioKm!)} km` })) : []}
             centroCortes={LOJA.coord}
             onClick={(f, layerId) => {
               if (layerId === "mun") abrirMun(f.properties.nome);
@@ -369,7 +370,9 @@ export function MapaAtuacao() {
                 </button>
               </div>
               <h2 className="font-display text-[26px] font-extrabold leading-tight">{sel.properties.nome}</h2>
-              <p className="mt-0.5 text-[13px] text-areia">A {km(distBairro(sel))} km do restaurante (em linha reta)</p>
+              <p className="mt-0.5 text-[13px] text-areia">
+                A {km(distBairro(sel))} km do restaurante ({F > 1 ? "trajeto estimado" : "em linha reta"})
+              </p>
               {selZona ? (
                 <>
                   <p className="mt-1 text-[14px] text-areia">
@@ -441,6 +444,68 @@ const num = (t: string) => {
 const dec = (n: number) => n.toFixed(2).replace(".", ",");
 const campoZ = "tabular mt-1 w-full rounded-lg border border-linha bg-carvao px-2 py-1.5 text-[14px] text-papel";
 
+const FATORES = [
+  { v: 1, t: "Linha reta (sem ajuste)" },
+  { v: 1.2, t: "Ruas retas, cidade plana (×1,2)" },
+  { v: 1.3, t: "Cidade comum (×1,3) · recomendado" },
+  { v: 1.4, t: "Muitas barreiras: trem, rio, via expressa (×1,4)" },
+  { v: 1.5, t: "Morros e desvios grandes (×1,5)" },
+];
+
+/** Fator de trajeto: a distância em linha reta vezes o fator chega perto do caminho de moto pelas ruas. */
+function FatorTrajeto({ avisar, setErro }: { avisar: (t: string) => void; setErro: (e: string | null) => void }) {
+  const d = useDados();
+  const atual = d.loja.fator_trajeto ?? 1;
+  const [salvando, setSalvando] = useState(false);
+  const zonasKm = d.zonas.filter((z) => z.raioKm);
+  async function trocar(v: number) {
+    setSalvando(true);
+    const e = await d.acoes.salvarLoja({ fator_trajeto: v });
+    if (e) {
+      setSalvando(false);
+      return setErro(e);
+    }
+    // os bairros marcados pelas zonas de km mudam junto: remarca cada zona com o novo fator
+    const ocupadosPor = (id: string) => new Set(d.zonas.filter((x) => x.id !== id && !x.raioKm).flatMap((x) => x.bairros));
+    const jaColocados = new Set<string>();
+    for (const z of [...zonasKm].sort((a, b) => a.raioKm! - b.raioKm!)) {
+      const dentro = bairrosNoRaio(d.loja.coord, z.raioKm! / v).filter((b) => !jaColocados.has(b) && !ocupadosPor(z.id).has(b));
+      dentro.forEach((b) => jaColocados.add(b));
+      const colocar = dentro.filter((b) => !z.bairros.includes(b));
+      const tirar = z.bairros.filter((b) => !dentro.includes(b));
+      if (colocar.length || tirar.length) {
+        const r = await d.acoes.pintarBairros(z.id, colocar, tirar);
+        if (r) {
+          setSalvando(false);
+          return setErro(r);
+        }
+      }
+    }
+    setSalvando(false);
+    avisar(v === 1 ? "Distância em linha reta" : `Distância agora considera o trajeto (×${v.toLocaleString("pt-BR")})${zonasKm.length ? ": bairros das zonas por km remarcados" : ""}`);
+  }
+  return (
+    <div className="mt-3 rounded-2xl bg-grafite p-3">
+      <label className="block text-[13px] font-semibold">
+        Como medir a distância
+        <select disabled={salvando} value={String(atual)} onChange={(e) => trocar(Number(e.target.value))} className="mt-1.5 w-full rounded-xl border border-linha bg-carvao px-3 py-2 text-[14px] disabled:opacity-60">
+          {FATORES.map((f) => (
+            <option key={f.v} value={String(f.v)}>
+              {f.t}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="mt-1.5 text-[12px] leading-snug text-areia">
+        {atual > 1
+          ? `O caminho de moto pelas ruas é maior que a linha reta. Com ×${atual.toLocaleString("pt-BR")}, um cliente a 3 km em linha reta conta como ${(3 * atual).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} km. Os círculos do mapa ficam menores para mostrar até onde cada zona chega de verdade.`
+          : "Mede em linha reta do restaurante até o cliente. Quem fica atrás de rio, trem ou morro pode pagar taxa de perto numa entrega longa."}
+        {salvando && " Salvando…"}
+      </p>
+    </div>
+  );
+}
+
 function Zonas({ avisar }: { avisar: (t: string) => void }) {
   const d = useDados();
   const [nova, setNova] = useState("");
@@ -451,6 +516,7 @@ function Zonas({ avisar }: { avisar: (t: string) => void }) {
         <Layers className="h-5 w-5 text-brasa" /> Zonas e regras
       </h2>
       <p className="mt-1 text-[13px] text-areia">Cada zona tem sua taxa, tempo e pedido mínimo. Os bairros você pinta no mapa.</p>
+      <FatorTrajeto avisar={avisar} setErro={setErro} />
       <div className="mt-3 space-y-3">
         {d.zonas.map((z) => (
           <ZonaCard key={z.id} id={z.id} avisar={avisar} setErro={setErro} />
@@ -497,7 +563,7 @@ function ZonaCard({ id, avisar, setErro }: { id: string; avisar: (t: string) => 
 
   // marca no mapa todos os bairros até o raio (de qualquer cidade) e tira os que passaram dele
   async function preencher(raio: number) {
-    const dentro = bairrosNoRaio(d.loja.coord, raio);
+    const dentro = bairrosNoRaio(d.loja.coord, raio / (d.loja.fator_trajeto ?? 1));
     const ocupados = new Set(d.zonas.filter((x) => x.id !== z.id).flatMap((x) => x.bairros));
     const colocar = dentro.filter((b) => !z.bairros.includes(b) && !ocupados.has(b));
     const tirar = z.bairros.filter((b) => !dentro.includes(b));
@@ -564,7 +630,7 @@ function ZonaCard({ id, avisar, setErro }: { id: string; avisar: (t: string) => 
         <div className="col-span-3 -mt-1 text-[11px] leading-snug">
           {z.raioKm ? (
             <>
-              Marca os bairros até {z.raioKm.toLocaleString("pt-BR")} km do restaurante (linha reta). Bairro que atravessa um círculo é dividido: cada parte paga a zona do círculo em que está.{" "}
+              Marca os bairros até {z.raioKm.toLocaleString("pt-BR")} km do restaurante ({(d.loja.fator_trajeto ?? 1) > 1 ? "trajeto estimado" : "linha reta"}). Bairro que atravessa um círculo é dividido: cada parte paga a zona do círculo em que está.{" "}
               <button type="button" onClick={() => preencher(z.raioKm!)} className="font-semibold underline">
                 Marcar de novo
               </button>
