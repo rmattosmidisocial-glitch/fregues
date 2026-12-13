@@ -58,7 +58,7 @@ begin
       end loop;
     end loop;
 
-    -- entrega por km (trajeto ×1,3): até 3 km R$ 5,90 · até 6 km R$ 9,90
+    -- entrega por km (trajeto ×1,3): até 3 km R$ 5,90 · até 6 km R$ 9,90 (a Barra, de bairros grandes, depois foi para 5 e 10 km)
     insert into delivery_zones (store_id, nome, cor, taxa, tempo_min, tempo_max, pedido_minimo, ordem, raio_km)
     values (v_loja, 'Até 3 km', '#ff5b1f', 5.90, 25, 40, 25, 0, 3) returning id into v_z1;
     insert into delivery_zones (store_id, nome, cor, taxa, tempo_min, tempo_max, pedido_minimo, ordem, raio_km)

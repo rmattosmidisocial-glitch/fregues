@@ -101,7 +101,8 @@ export function RedeLoja() {
             (escolha.atende && escolha.slug ? (
               <div className="mt-4 rounded-2xl bg-[#e2f2ea] p-4 text-[#1b6149]">
                 <p className="text-[14px]">Quem entrega em {escolha.bairro || "seu endereço"}:</p>
-                <p className="font-display text-[20px] font-extrabold">{nomeUnidade({ nome: escolha.nome ?? "", unidade: escolha.unidade })}</p>
+                <p className="font-display text-[20px] font-extrabold">{escolha.nome}</p>
+                {escolha.unidade && <p className="text-[13px] font-semibold opacity-80">{escolha.unidade}</p>}
                 <p className="text-[14px]">
                   Entrega {escolha.taxa ? brl(escolha.taxa) : "grátis"}
                   {escolha.tempo_min ? ` · ${escolha.tempo_min}–${escolha.tempo_max} min` : ""}
