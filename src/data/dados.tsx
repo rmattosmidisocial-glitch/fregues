@@ -11,7 +11,7 @@ const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 // Cada restaurante tem um endereço: tobrocado.fregues.com.br (com domínio próprio), fregues.app/to-brocado
 // ou ?r=to-brocado. Sem nada disso, abre a última loja usada ou a de demonstração.
 export const DOMINIO = ((import.meta.env.VITE_DOMINIO as string | undefined) || "").replace(/^\.+|\/+$/g, "").toLowerCase();
-const RESERVADOS = new Set(["www", "app", "painel", "admin", "api", "assets", "icones", "loja"]);
+const RESERVADOS = new Set(["www", "app", "painel", "admin", "api", "assets", "icones", "loja", "rede"]);
 const SLUG_OK = /^[a-z0-9-]{3,60}$/;
 /** Slug que veio no endereço (subdomínio ou caminho), ou "" se não veio. */
 export const slugDoEndereco = (() => {
@@ -35,6 +35,15 @@ const lerSlug = () => {
     return "brasa-burger";
   }
 };
+/** Rede: abre o painel de outra unidade (a mesma tela, na unidade escolhida). */
+export function trocarUnidade(slug: string, rota = "painel") {
+  try {
+    localStorage.setItem("fregues-loja", slug);
+  } catch {
+    /* segue pelo endereço */
+  }
+  window.location.href = `/?r=${encodeURIComponent(slug)}#${rota}`;
+}
 /** Endereço curto da loja para mandar aos clientes. */
 export const linkDaLoja = (slug: string) => (DOMINIO ? `https://${slug}.${DOMINIO}` : `${window.location.origin}/${slug}`);
 export const SLUG = lerSlug();
@@ -222,6 +231,10 @@ async function reduzirFoto(arquivo: File): Promise<Blob> {
 const URL_ = globalThis.URL;
 
 export type Modulo = "ia" | "automacoes" | "formularios" | "links";
+/** Uma unidade (loja) que o login pode abrir. Rede = várias unidades na mesma empresa. */
+export type MinhaLoja = { id: string; slug: string; nome: string; unidade: string | null; regiao: string | null; bairro: string | null; aberta: boolean; org_id: string; central: boolean; papel: string };
+/** Nome curto da unidade para menus: "Unidade 2 · Tijuca" ou o nome da loja. */
+export const nomeUnidade = (l: { nome: string; unidade?: string | null; regiao?: string | null }) => (l.unidade ? `${l.unidade}${l.regiao ? " · " + l.regiao : ""}` : l.nome);
 export type PlanoLoja = { plano: string | null; nome?: string; usuarios_max?: number | null; lojas_max?: number | null; usuarios: number; modulos: Modulo[] };
 const PLANO_COMPLETO: PlanoLoja = { plano: null, usuarios: 0, modulos: ["ia", "automacoes", "formularios", "links"] };
 /** Nome do plano que libera cada parte (para o aviso de "disponível no plano…"). */
@@ -242,6 +255,10 @@ type Dados = {
   /** Entrou com um login que não é desta loja (por exemplo, o do administrador). */
   semAcesso: boolean;
   papel: Papel;
+  /** unidades da rede que este login abre (1 = loja comum) */
+  lojas: MinhaLoja[];
+  /** login da central da rede: vê todas as unidades */
+  central: boolean;
   /** O que o plano da loja libera (Essencial, Completo, Rede). */
   plano: PlanoLoja;
   loja: Loja;
@@ -513,6 +530,9 @@ export function DadosProvider({ children }: { children: React.ReactNode }) {
   const [semAcesso, setSemAcesso] = useState(false);
   // função de quem entrou: dono, gerente, caixa, cozinha, garcom ou entregador
   const [papel, setPapel] = useState<Papel>(MODO === "demo" ? "dono" : null);
+  // rede: unidades que este login abre; central = vê todas (sem unidade fixa)
+  const [lojas, setLojas] = useState<MinhaLoja[]>(MODO === "demo" ? M.UNIDADES_DEMO : []);
+  const [central, setCentral] = useState(MODO === "demo");
   const [plano, setPlano] = useState<PlanoLoja>(PLANO_COMPLETO);
   const [loja, setLoja] = useState<Loja>(REAL ? LOJA_VAZIA : M.LOJA);
   const [zonas, setZonas] = useState<Zona[]>(() => (REAL ? [] : M.ZONAS).map((z) => ({ ...z, bairros: [...z.bairros] })));
@@ -731,6 +751,44 @@ export function DadosProvider({ children }: { children: React.ReactNode }) {
     if (!supabase || !sessao) return;
     (async () => {
       await supabase.rpc("aceitar_convites");
+      const publica = /^#(loja|mesa|bio|pesquisa|termos|privacidade)/.test(window.location.hash) || (!window.location.hash.replace("#", "") && !!slugDoEndereco);
+      // rede: o login pode ter várias unidades (central) ou só uma (equipe de unidade)
+      const { data: ml, error: eml } = await supabase.rpc("minhas_lojas");
+      if (!eml && Array.isArray(ml)) {
+        const lista = ml as MinhaLoja[];
+        const aqui = lista.find((l) => l.slug === SLUG);
+        if (aqui) {
+          const daEmpresa = lista.filter((l) => l.org_id === aqui.org_id);
+          setLojas(daEmpresa);
+          setCentral(aqui.central);
+          setSemAcesso(false);
+          setPapel((aqui.papel as Papel) ?? null);
+          const { data: pl } = await supabase.rpc("meu_plano", { p_org: aqui.org_id });
+          if (pl) setPlano(pl as PlanoLoja);
+          return;
+        }
+        if (lista.length && !publica) {
+          // abre a unidade a que tem acesso (a última usada, se ainda tiver acesso a ela)
+          let guardada: string | null = null;
+          try {
+            guardada = localStorage.getItem("fregues-loja");
+          } catch {
+            /* segue */
+          }
+          const destino = (lista.find((l) => l.slug === guardada) ?? lista[0]).slug;
+          if (destino !== SLUG) {
+            try {
+              localStorage.setItem("fregues-loja", destino);
+            } catch {
+              /* segue pelo endereço */
+            }
+            window.location.search = `?r=${destino}`;
+            return;
+          }
+        }
+        setSemAcesso(true);
+        return;
+      }
       const { data: ms } = await supabase.from("memberships").select("org_id").eq("user_id", sessao.user.id);
       const orgs = (ms ?? []).map((m) => m.org_id as string);
       // já está na loja dele: segue
@@ -743,8 +801,6 @@ export function DadosProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       // tem loja, mas o endereço é de outra: vai para a dele (só no painel; nas telas públicas, como a loja de outro restaurante, fica onde está)
-      // endereço curto da loja (app.../tobrocado ou tobrocado.dominio, sem #) também é tela pública
-      const publica = /^#(loja|mesa|bio|pesquisa|termos|privacidade)/.test(window.location.hash) || (!window.location.hash.replace("#", "") && !!slugDoEndereco);
       if (orgs.length && !publica) {
         const { data: st } = await supabase.from("stores").select("slug").in("org_id", orgs).order("created_at").limit(1);
         const slug = st?.[0]?.slug;
@@ -1445,6 +1501,6 @@ export function DadosProvider({ children }: { children: React.ReactNode }) {
   const ativo: 1 | 2 = lojaAgora.cardapio_ativo === 2 ? 2 : 1;
   const categoriasVis = useMemo(() => (duplo ? categorias.filter((c) => [0, ativo].includes(catCardapio[c] ?? 1)) : categorias), [duplo, ativo, categorias, catCardapio]);
   const cardapioVis = useMemo(() => (duplo ? cardapio.filter((p) => categoriasVis.includes(p.cat)) : cardapio), [duplo, cardapio, categoriasVis]);
-  const valor: Dados = { modo: MODO, carregando, erro, sessao, semAcesso, papel, plano, loja: lojaAgora, zonas, cardapio: cardapioVis, categorias: categoriasVis, cardapioTodo: cardapio, categoriasTodas: categorias, catCardapio, fregueses, pedidos: pedidosComPrevisao, pulso, semana, demanda, acoes };
+  const valor: Dados = { modo: MODO, carregando, erro, sessao, semAcesso, papel, lojas, central, plano, loja: lojaAgora, zonas, cardapio: cardapioVis, categorias: categoriasVis, cardapioTodo: cardapio, categoriasTodas: categorias, catCardapio, fregueses, pedidos: pedidosComPrevisao, pulso, semana, demanda, acoes };
   return <Ctx.Provider value={valor}>{children}</Ctx.Provider>;
 }

@@ -6,7 +6,7 @@ import { useEffect } from "react";
 import type { Cupom } from "../../data/dados";
 import { DIAS, linhaDoDia, type Faixa, type Horarios } from "../../lib/horario";
 import { EnderecoLoja, type Endereco as End } from "../admin/EnderecoLoja";
-import { useDados } from "../../data/dados";
+import { nomeUnidade, useDados } from "../../data/dados";
 import { codigoPix, normalizarChave, tipoChave } from "../../lib/pix";
 import { brl } from "../../data/mock";
 import { ImpressoraConfig } from "./Impressora";
@@ -826,17 +826,21 @@ const PAPEIS: { v: string; t: string; d: string }[] = [
   { v: "garcom", t: "Garçom", d: "Só o salão e as mesas" },
   { v: "entregador", t: "Entregador", d: "Só a tela de pedidos" },
 ];
-type Membro = { user_id: string; email: string; papel: string; ultimo_login: string | null; provisoria: boolean };
+type Membro = { user_id: string; email: string; papel: string; ultimo_login: string | null; provisoria: boolean; unidade_id?: string | null; unidade?: string | null };
 
 function Equipe() {
   const d = useDados();
   const [lista, setLista] = useState<Membro[] | null>(null);
-  const [novo, setNovo] = useState<{ email: string; papel: string; senha: string } | null>(null);
+  const [novo, setNovo] = useState<{ email: string; papel: string; senha: string; unidade: string } | null>(null);
+  // rede: o dono da central escolhe a unidade de cada pessoa (vazio = central, vê todas)
+  const rede = d.central && d.lojas.length > 1;
   const [pronto, setPronto] = useState<{ email: string; senha: string; papel: string } | null>(null);
   const [erro, setErro] = useState("");
   const carregar = async () => {
     if (!supabase || !d.loja.id) return setLista([]);
-    const { data } = await supabase.rpc("equipe_listar", { p_store: d.loja.id });
+    // com a unidade de cada pessoa (rede); se o banco ainda não tiver, usa a lista simples
+    const r = await supabase.rpc("equipe_listar_rede", { p_store: d.loja.id });
+    const { data } = r.error ? await supabase.rpc("equipe_listar", { p_store: d.loja.id }) : r;
     setLista((data as Membro[]) ?? []);
   };
   useEffect(() => {
@@ -858,12 +862,18 @@ function Equipe() {
     const r = await fetch("/api/conta/equipe", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session?.access_token ?? ""}` },
-      body: JSON.stringify({ org_id: d.loja.org_id, email: novo.email, papel: novo.papel, senha: novo.senha }),
+      body: JSON.stringify({ org_id: d.loja.org_id, email: novo.email, papel: novo.papel, senha: novo.senha, unidade: rede ? novo.unidade || null : d.central ? null : d.loja.id }),
     }).catch(() => null);
     const c = r ? await r.json().catch(() => ({})) : {};
     if (!r || !r.ok) return setErro(c.erro || "Não consegui criar agora.");
-    setPronto(c.ja_existia ? { email: novo.email, senha: "", papel: novo.papel } : { ...novo });
+    setPronto(c.ja_existia ? { email: novo.email, senha: "", papel: novo.papel } : { email: novo.email, senha: novo.senha, papel: novo.papel });
     setNovo(null);
+    carregar();
+  }
+  async function mudarUnidade(m: Membro, unidade: string) {
+    if (!supabase) return;
+    const { error } = await supabase.rpc("equipe_unidade", { p_store: d.loja.id, p_user: m.user_id, p_unidade: unidade || null });
+    if (error) setErro(error.message.replace(/^.*?:\s*/, ""));
     carregar();
   }
   async function mudar(m: Membro, papel: string | null) {
@@ -895,11 +905,22 @@ function Equipe() {
             <span className="min-w-0">
               <b className="block break-all">{m.email}</b>
               <span className="text-[12px] text-areia">{m.ultimo_login ? `Último acesso ${new Date(m.ultimo_login).toLocaleDateString("pt-BR")}` : "Ainda não entrou"}</span>
+              {d.lojas.length > 1 && m.papel !== "dono" && !rede && <span className="block text-[12px] text-areia">{m.unidade_id ? m.unidade : "Central (todas as unidades)"}</span>}
             </span>
             {m.papel === "dono" ? (
               <span className="rounded-full bg-papel px-3 py-1 text-[12px] font-bold text-carvao">Dono</span>
             ) : (
-              <span className="flex items-center gap-1.5">
+              <span className="flex flex-wrap items-center gap-1.5">
+                {rede && (
+                  <select value={m.unidade_id ?? ""} onChange={(e) => mudarUnidade(m, e.target.value)} aria-label={`Unidade de ${m.email}`} className="max-w-[170px] rounded-lg border border-linha bg-carvao px-2 py-1.5 text-[13px] text-papel">
+                    <option value="">Central (todas)</option>
+                    {d.lojas.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {nomeUnidade(l)}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <select value={m.papel} onChange={(e) => mudar(m, e.target.value)} className="rounded-lg border border-linha bg-carvao px-2 py-1.5 text-[13px] text-papel">
                   {PAPEIS.map((p) => (
                     <option key={p.v} value={p.v}>
@@ -948,6 +969,19 @@ function Equipe() {
               </label>
             ))}
           </div>
+          {rede && (
+            <label className="block font-semibold">
+              Unidade em que trabalha
+              <select value={novo.unidade} onChange={(e) => setNovo({ ...novo, unidade: e.target.value })} className={campo}>
+                {d.lojas.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {nomeUnidade(l)} (só vê esta)
+                  </option>
+                ))}
+                <option value="">Central (vê todas as unidades)</option>
+              </select>
+            </label>
+          )}
           <label className="block font-semibold">
             Senha provisória
             <input value={novo.senha} onChange={(e) => setNovo({ ...novo, senha: e.target.value })} className={campo} />
@@ -971,7 +1005,7 @@ function Equipe() {
           .
         </p>
       ) : (
-        <button onClick={() => setNovo({ email: "", papel: "caixa", senha: senhaNova() })} className="mt-3 w-full rounded-xl bg-brasa py-3 font-semibold text-carvao hover:bg-mostarda">
+        <button onClick={() => setNovo({ email: "", papel: "caixa", senha: senhaNova(), unidade: d.loja.id ?? "" })} className="mt-3 w-full rounded-xl bg-brasa py-3 font-semibold text-carvao hover:bg-mostarda">
           + Adicionar pessoa
         </button>
       )}

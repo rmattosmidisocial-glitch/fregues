@@ -16,6 +16,7 @@ const Termos = lazy(() => import("./pages/publico/Legal").then((m) => ({ default
 const Privacidade = lazy(() => import("./pages/publico/Legal").then((m) => ({ default: m.Privacidade })));
 const Redefinir = lazy(() => import("./pages/painel/Login").then((m) => ({ default: m.Redefinir })));
 const Admin = lazy(() => import("./pages/admin/Admin").then((m) => ({ default: m.Admin })));
+const RedeLoja = lazy(() => import("./pages/publico/RedeLoja").then((m) => ({ default: m.RedeLoja })));
 const Mesa = lazy(() => import("./pages/publico/Mesa").then((m) => ({ default: m.Mesa })));
 
 // Depois de uma atualização do sistema, uma aba que já estava aberta pode pedir um pedaço antigo
@@ -77,6 +78,8 @@ function App() {
 
 function Rotas() {
   const rota = useRota();
+  // link da rede: /rede/<nome> escolhe a unidade pelo endereço do freguês
+  if (window.location.pathname.startsWith("/rede/")) return <RedeLoja />;
   if (rota === "inicio") return <PainelLayout rota="painel" />;
   if (rota === "loja") return <Loja />;
   if (rota === "bio") return <Bio />;

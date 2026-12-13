@@ -21,7 +21,7 @@ export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ erro: "Use POST" });
   if (!SERVICE) return res.status(500).json({ erro: "Falta configurar o servidor" });
   const jwt = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
-  const { org_id, email, papel, senha } = req.body || {};
+  const { org_id, email, papel, senha, unidade } = req.body || {};
   if (!jwt || !org_id) return res.status(401).json({ erro: "Entre de novo no painel." });
 
   // quem pediu é o dono desta loja?
@@ -56,7 +56,8 @@ export default async function handler(req, res) {
     } else {
       id = (await auth("users", "POST", { email: em, password: senha, email_confirm: true, user_metadata: { trocar_senha: true } })).id;
     }
-    await rpcServidor("equipe_vincular_srv", { p_org: org_id, p_user: id, p_papel: papel });
+    // rede: unidade = loja em que a pessoa trabalha (vazio = central, vê todas)
+    await rpcServidor("equipe_vincular_srv", { p_org: org_id, p_user: id, p_papel: papel, p_unidade: unidade || null });
     return res.status(200).json({ ok: true, ja_existia: ja.length > 0 });
   } catch (e) {
     if (/LIMITE_USUARIOS/.test(e.message)) return res.status(403).json({ erro: e.message.replace(/^.*LIMITE_USUARIOS:\s*/, "").replace(/^o/, "O") });
