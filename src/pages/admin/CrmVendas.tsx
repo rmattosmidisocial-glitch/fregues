@@ -321,7 +321,7 @@ export function CrmVendas({ a, crm }: { a: A; crm: C }) {
         ].map(([k, v, s]) => (
           <div key={k} className="rounded-3xl border border-linha bg-forno p-5">
             <p className="text-[13px] text-areia">{k}</p>
-            <p className="mt-1 font-display text-[30px] font-extrabold leading-none">{v}</p>
+            <p className="mt-1 break-words font-display text-[clamp(20px,6vw,30px)] font-extrabold leading-none">{v}</p>
             <p className="mt-1 text-[13px] text-areia">{s}</p>
           </div>
         ))}
@@ -353,11 +353,11 @@ export function CrmVendas({ a, crm }: { a: A; crm: C }) {
       )}
 
       <section>
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="flex items-center gap-2 font-semibold">
             <Target className="h-4 w-4 text-brasa" /> Funil
           </h3>
-          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar contato" aria-label="Buscar contato" className="w-[200px] rounded-full border border-linha bg-forno px-3 py-1.5 text-[13px]" />
+          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar contato" aria-label="Buscar contato" className="w-full rounded-full border border-linha bg-forno px-3 py-1.5 text-[13px] sm:w-[200px]" />
         </div>
         <p className="mt-1 text-[13px] text-areia">Arraste o card para mudar de etapa (no celular, abra o card e troque a etapa).</p>
         <div className="mt-3 flex gap-3 overflow-x-auto pb-2">

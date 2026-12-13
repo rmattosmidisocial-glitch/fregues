@@ -263,3 +263,7 @@ body:has(.fixed.inset-0.z-50) .nav-inferior {
 .menu-solido { background: #ffffff; }
 .tema-escuro .menu-solido { background: #2b211d; }
 .noturno .menu-solido { background: #1f1713; }
+
+/* Item de grade não estica além da coluna por causa de texto comprido (o texto corta com "…").
+   Sem isso, no celular a página ficava mais larga que a tela em várias telas. */
+.grid > * { min-width: 0; }

@@ -18,7 +18,7 @@ type Conferencia = {
 
 const Caixa = ({ titulo, icone, children, extra }: { titulo: string; icone: React.ReactNode; children: React.ReactNode; extra?: React.ReactNode }) => (
   <section className="rounded-3xl border border-linha bg-forno p-5">
-    <div className="flex items-center justify-between gap-3">
+    <div className="flex flex-wrap items-center justify-between gap-3">
       <h3 className="flex items-center gap-2 font-semibold">
         {icone} {titulo}
       </h3>
@@ -136,7 +136,7 @@ export function FinanceiroPainel({ a, crm }: { a: A; crm: C }) {
         titulo="Lucro do mês"
         icone={<Wallet className="h-4 w-4 text-brasa" />}
         extra={
-          <span className="flex items-center gap-2">
+          <span className="flex flex-wrap items-center gap-2">
             <select value={mes} onChange={(e) => setMes(e.target.value)} aria-label="Mês" className="rounded-full border border-linha bg-carvao px-3 py-1.5 text-[13px] capitalize">
               {meses().map((m) => (
                 <option key={m} value={m}>
