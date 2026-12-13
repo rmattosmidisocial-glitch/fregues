@@ -203,7 +203,8 @@ export function PainelLayout({ rota }: { rota: Rota }) {
   const TODOS_VIS = (restrito ? ITENS.filter((i) => restrito.includes(i.rota)) : ITENS).filter((i) => i.rota !== "relatorios" || d.modo === "demo" || d.loja.relatorios_ativo);
   // Configurações sai da lista de abas e vai para o menu da conta, sobrando espaço para as abas do dia a dia
   // rede: a central só aparece para quem cuida de todas as unidades, numa empresa com mais de uma
-  const ehRede = d.central && d.lojas.length > 1;
+  // (ou no plano que permite mais de uma loja, para o dono conseguir abrir a segunda unidade)
+  const ehRede = d.central && (d.lojas.length > 1 || (d.plano.lojas_max ?? 1) > 1);
   const ITENS_VIS = TODOS_VIS.filter((i) => i.rota !== "config" && (i.rota !== "rede" || ehRede));
   const outrasUnidades = d.lojas.filter((l) => l.slug !== d.loja.slug);
   const temConfig = TODOS_VIS.some((i) => i.rota === "config");
@@ -400,7 +401,7 @@ export function PainelLayout({ rota }: { rota: Rota }) {
           {rota === "config" && <Configuracoes />}
           {rota === "relatorios" && chefe && <Relatorios />}
           {rota === "prejuizos" && chefe && <Prejuizos />}
-          {rota === "rede" && (ehRede ? <Rede /> : <p className="rounded-2xl bg-grafite p-4 text-areia">A central aparece quando a empresa tem mais de uma unidade.</p>)}
+          {rota === "rede" && (ehRede ? <Rede /> : <p className="rounded-2xl bg-grafite p-4 text-areia">A central aparece no plano Rede ou quando a empresa tem mais de uma unidade.</p>)}
         </main>
       </div>
 
