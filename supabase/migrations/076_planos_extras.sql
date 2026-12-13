@@ -3,9 +3,7 @@
 -- Limite do cliente = limite do plano + extras (plano sem limite continua sem limite).
 
 -- Completo: 6 acessos de verdade (a descrição já dizia 6, o limite estava em 4)
-update public.plans set usuarios = 6,
-  recursos = array_replace(recursos, 'Até 4 usuários', 'Até 6 usuários')
-where id = 'completo';
+update public.plans set usuarios = 6 where id = 'completo';
 -- Essencial não existe mais: fica guardado e desativado (nenhum cliente usa), sem aparecer em lugar nenhum
 update public.plans set ativo = false where id = 'essencial';
 
