@@ -890,7 +890,7 @@ function Detalhe({ c, a, fechar }: { c: Cliente; a: ReturnType<typeof useAdmin>;
           {c.observacao && <p className="mt-2 rounded-xl bg-grafite p-2.5">{c.observacao}</p>}
         </section>
 
-        {!c.demo && (
+        {(!c.demo || c.slug !== "brasa-burger") && (
           <section className="mt-4 rounded-2xl border border-linha p-4 text-[14px]">
             <h3 className="font-semibold">Login do dono</h3>
             <AcessoDono key={c.org_id + c.slug} a={a} org_id={c.org_id} loja={c.loja} slug={c.slug} email={c.email} responsavel={c.responsavel} telefone={c.telefone} />
