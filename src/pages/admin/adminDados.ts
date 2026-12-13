@@ -335,26 +335,31 @@ export type NovoCliente = {
   endereco?: Endereco;
 };
 
+/** Limites de um cliente: o do plano + os extras liberados só para ele. */
+export type Limites = {
+  plano: string;
+  plano_nome: string;
+  plano_usuarios: number | null;
+  plano_lojas: number | null;
+  usuarios_extra: number;
+  lojas_extra: number;
+  usuarios_limite: number | null;
+  lojas_limite: number | null;
+  usuarios_uso: number;
+  lojas_uso: number;
+  valor: number;
+  preco_plano: number;
+};
+
 export const PLANOS_PADRAO: Plano[] = [
-  {
-    id: "essencial",
-    nome: "Essencial",
-    preco: 149,
-    descricao: "Loja própria e CRM para começar.",
-    recursos: ["Loja e cardápio digital", "Mapa de atuação", "Fregueses e Pulso", "3 usuários"],
-    ativo: false,
-    usuarios: 3,
-    lojas: 1,
-    modulos: [],
-  },
   {
     id: "completo",
     nome: "Completo",
-    preco: 189,
+    preco: 197,
     preco_primeiro_mes: 60,
     descricao: "Tudo para vender mais sem marketplace.",
-    recursos: ["Loja própria e cardápio digital", "Pix automático, cupons e cashback", "Pedidos, salão, caixa e balcão", "Ficha técnica, CMV, estoque e prejuízos", "Fregueses, Pulso e automações", "Atendimento com IA", "Até 4 usuários"],
-    usuarios: 4,
+    recursos: ["Loja própria e cardápio digital", "Pix automático, cupons e cashback", "Pedidos, salão, caixa e balcão", "Ficha técnica, CMV, estoque e prejuízos", "Fregueses, Pulso e automações", "Atendimento com IA", "Até 6 usuários"],
+    usuarios: 6,
     lojas: 1,
     modulos: ["ia", "automacoes", "formularios", "links"],
   },
@@ -369,6 +374,9 @@ export const PLANOS_PADRAO: Plano[] = [
     modulos: ["ia", "automacoes", "formularios", "links"],
   },
 ];
+
+// extras liberados na demonstração (só na memória da tela)
+const extrasDemo: Record<string, { u: number; l: number }> = {};
 
 // ---------------- carteira de demonstração ----------------
 let seed = 7731;
@@ -415,7 +423,7 @@ function carteira(): {
   const clientes: Cliente[] = NOMES.map(([loja, bairro, nicho], i) => {
     const r = rnd();
     const status: StatusAssin = i === 0 ? "ativa" : r < 0.62 ? "ativa" : r < 0.75 ? "teste" : r < 0.86 ? "atrasada" : r < 0.94 ? "suspensa" : "cancelada";
-    const plano = i === 0 ? "completo" : rnd() < 0.45 ? "essencial" : rnd() < 0.8 ? "completo" : "rede";
+    const plano = i === 0 ? "completo" : rnd() < 0.8 ? "completo" : "rede";
     const p = PLANOS_PADRAO.find((x) => x.id === plano)!;
     const idade = Math.round(10 + rnd() * 300);
     const ativo = status !== "suspensa" && status !== "cancelada";
@@ -1028,6 +1036,44 @@ export function useAdmin() {
         ...(motivo ? { observacao: motivo } : {}),
       });
       log(id, `mudou status para ${status}`);
+      return null;
+    },
+    async limites(id: string): Promise<Limites | null> {
+      if (supabase) {
+        const { data, error } = await supabase.rpc("admin_limites", { p_org: id });
+        if (error || !data) return null;
+        const d = data as Limites;
+        return { ...d, valor: Number(d.valor), preco_plano: Number(d.preco_plano) };
+      }
+      const c = clientes.find((x) => x.org_id === id);
+      const p = planos.find((x) => x.id === c?.plano);
+      if (!c || !p) return null;
+      const ex = extrasDemo[id] ?? { u: 0, l: 0 };
+      return {
+        plano: p.id,
+        plano_nome: p.nome,
+        plano_usuarios: p.usuarios ?? null,
+        plano_lojas: p.lojas ?? null,
+        usuarios_extra: ex.u,
+        lojas_extra: ex.l,
+        usuarios_limite: p.usuarios == null ? null : p.usuarios + ex.u,
+        lojas_limite: p.lojas == null ? null : p.lojas + ex.l,
+        usuarios_uso: c.usuarios,
+        lojas_uso: 1,
+        valor: c.valor,
+        preco_plano: p.preco,
+      };
+    },
+    async extras(id: string, usuarios: number, lojas: number, valor?: number): Promise<string | null> {
+      if (supabase) {
+        const { error } = await supabase.rpc("admin_extras", { p_org: id, p_usuarios_extra: usuarios, p_lojas_extra: lojas, p_valor: valor ?? null });
+        if (error) return error.message.replace(/^.*?:\s*/, "");
+        await recarregar();
+        return null;
+      }
+      extrasDemo[id] = { u: usuarios, l: lojas };
+      if (valor != null) setC(id, { valor });
+      log(id, `liberou ${usuarios} usuários e ${lojas} unidades extras`);
       return null;
     },
     async mudarPlano(id: string, plano: string, valor?: number) {

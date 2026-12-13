@@ -781,10 +781,10 @@ const PLANOS_PADRAO: PlanoSite[] = [
   {
     id: "completo",
     nome: "Completo",
-    preco: 189,
+    preco: 197,
     preco_primeiro_mes: 60,
     descricao: "Tudo para vender mais sem marketplace.",
-    recursos: ["Loja própria e cardápio digital", "Pix automático, cupons e cashback", "Pedidos, salão, caixa e balcão", "Ficha técnica, CMV, estoque e prejuízos", "Fregueses, Pulso e automações", "Atendimento com IA", "Até 4 usuários"],
+    recursos: ["Loja própria e cardápio digital", "Pix automático, cupons e cashback", "Pedidos, salão, caixa e balcão", "Ficha técnica, CMV, estoque e prejuízos", "Fregueses, Pulso e automações", "Atendimento com IA", "Até 6 usuários"],
   },
   { id: "rede", nome: "Rede", preco: 599, preco_primeiro_mes: null, descricao: "Para quem tem mais de uma loja.", recursos: ["Tudo do Completo", "Até 5 lojas", "Usuários ilimitados", "Suporte prioritário"] },
 ];

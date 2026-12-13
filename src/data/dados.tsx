@@ -259,7 +259,7 @@ type Dados = {
   lojas: MinhaLoja[];
   /** login da central da rede: vê todas as unidades */
   central: boolean;
-  /** O que o plano da loja libera (Essencial, Completo, Rede). */
+  /** O que o plano da loja libera (Completo, Rede). */
   plano: PlanoLoja;
   loja: Loja;
   zonas: Zona[];

@@ -164,11 +164,14 @@ function EditarPlano({ a, p, novo, fechar }: { a: A; p: Plano; novo: boolean; fe
 
 export function PlanosAdmin({ a }: { a: A }) {
   const [edit, setEdit] = useState<{ p: Plano; novo: boolean } | null>(null);
-  const porPlano = a.planos.map((p) => ({
-    p,
-    n: a.clientes.filter((x) => !x.demo && x.plano === p.id && x.status !== "cancelada").length,
-    mrr: a.clientes.filter((x) => !x.demo && x.plano === p.id && (x.status === "ativa" || x.status === "atrasada")).reduce((s, x) => s + x.valor, 0),
-  }));
+  // plano desativado (ex.: o antigo Essencial) não aparece mais
+  const porPlano = a.planos
+    .filter((p) => p.ativo !== false)
+    .map((p) => ({
+      p,
+      n: a.clientes.filter((x) => !x.demo && x.plano === p.id && x.status !== "cancelada").length,
+      mrr: a.clientes.filter((x) => !x.demo && x.plano === p.id && (x.status === "ativa" || x.status === "atrasada")).reduce((s, x) => s + x.valor, 0),
+    }));
   const maxPlano = Math.max(1, ...porPlano.map((x) => x.mrr));
   return (
     <div className="space-y-5">
@@ -197,7 +200,7 @@ export function PlanosAdmin({ a }: { a: A }) {
           <Plus className="h-4 w-4" /> Novo plano
         </button>
       </div>
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {porPlano.map(({ p, n, mrr }) => (
           <section key={p.id} className={`flex flex-col rounded-3xl border border-linha bg-forno p-6 ${p.ativo === false ? "opacity-70" : ""}`}>
             <div className="flex items-start justify-between gap-2">

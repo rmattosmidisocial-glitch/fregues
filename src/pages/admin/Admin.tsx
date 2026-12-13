@@ -1,5 +1,6 @@
 import { MarcaDagua } from "../../components/MarcaDagua";
 import { SuporteAdmin } from "./SuporteAdmin";
+import { AcessosExtras } from "./AcessosExtras";
 import { CrmVendas } from "./CrmVendas";
 import { FinanceiroPainel } from "./FinanceiroExtra";
 import { atrasado as leadAtrasado, paraHoje as leadHoje, useCrm } from "./crmDados";
@@ -803,6 +804,8 @@ function Detalhe({ c, a, fechar }: { c: Cliente; a: ReturnType<typeof useAdmin>;
           {msg && <p className="mt-3 rounded-xl bg-grafite p-3 text-[14px]">{msg}</p>}
         </section>
 
+        {!c.demo || c.slug !== "brasa-burger" ? <AcessosExtras c={c} a={a} /> : null}
+
         <CobrancaAuto c={c} a={a} />
 
         <section className="mt-4 rounded-2xl border border-linha p-4">
@@ -1218,11 +1221,13 @@ export function Admin() {
                 ))}
                 <select value={fPlano} onChange={(e) => setFPlano(e.target.value)} aria-label="Filtrar por plano" className="rounded-full border border-linha bg-forno px-3 py-1.5 text-[13px]">
                   <option value="todos">Todos os planos</option>
-                  {a.planos.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.nome}
-                    </option>
-                  ))}
+                  {a.planos
+                    .filter((p) => p.ativo !== false)
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nome}
+                      </option>
+                    ))}
                 </select>
                 <select value={ordem} onChange={(e) => setOrdem(e.target.value as typeof ordem)} aria-label="Ordenar" className="rounded-full border border-linha bg-forno px-3 py-1.5 text-[13px]">
                   <option value="vendas">Mais vendas</option>

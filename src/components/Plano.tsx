@@ -1,4 +1,4 @@
-// Partes do sistema que dependem do plano da loja (Essencial, Completo, Rede).
+// Partes do sistema que dependem do plano da loja (Completo, Rede).
 import { Lock } from "lucide-react";
 import { MODULO_INFO, useDados, type Modulo } from "../data/dados";
 
