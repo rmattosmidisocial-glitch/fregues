@@ -375,3 +375,79 @@ export const VENDAS_SEMANA = [
 ];
 
 export const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+// ---------- Rede (demonstração): a Brasa Burger com 3 unidades ----------
+export const UNIDADES_DEMO = [
+  { id: "loja-demo", slug: "brasa-burger", nome: "Brasa Burger", unidade: "Unidade 1", regiao: "Penha", bairro: "Vila da Penha", aberta: true, org_id: "org-demo", central: true, papel: "dono" },
+  { id: "loja-demo-2", slug: "brasa-burger-tijuca", nome: "Brasa Burger Tijuca", unidade: "Unidade 2", regiao: "Tijuca", bairro: "Tijuca", aberta: true, org_id: "org-demo", central: true, papel: "dono" },
+  { id: "loja-demo-3", slug: "brasa-burger-barra", nome: "Brasa Burger Barra", unidade: "Unidade 3", regiao: "Barra", bairro: "Barra da Tijuca", aberta: false, org_id: "org-demo", central: true, papel: "dono" },
+];
+
+/** O que a central recebe do servidor (rede_resumo). */
+export type ResumoRede = {
+  desde: string;
+  rede: { nome: string; rede_slug: string | null };
+  lojas_max: number | null;
+  unidades: {
+    id: string;
+    slug: string;
+    nome: string;
+    unidade: string | null;
+    regiao: string | null;
+    bairro: string | null;
+    aberta: boolean;
+    publicada: boolean;
+    tem_endereco: boolean;
+    pedidos: number;
+    faturamento: number;
+    cancelados: number;
+    em_andamento: number;
+    mesas_abertas: number;
+    caixa_aberto: boolean;
+    entrega: number;
+    retirada: number;
+    mesa: number;
+    balcao: number;
+    dias: { dia: string; valor: number }[];
+  }[];
+  fregueses_novos: number;
+  fregueses_total: number;
+  fregueses_varias: number;
+};
+
+export function resumoRedeDemo(dias: number): ResumoRede {
+  const f = Math.max(1, dias);
+  const base = [
+    { ped: 46, tk: 58.4, canc: 1, and: 5, mesas: 3, cx: true, e: 0.62, r: 0.18, m: 0.15 },
+    { ped: 38, tk: 63.9, canc: 2, and: 3, mesas: 5, cx: true, e: 0.48, r: 0.12, m: 0.32 },
+    { ped: 21, tk: 71.2, canc: 0, and: 0, mesas: 0, cx: false, e: 0.75, r: 0.2, m: 0.0 },
+  ];
+  return {
+    desde: new Date(Date.now() - (f - 1) * 86400000).toISOString(),
+    rede: { nome: "Brasa Burger", rede_slug: "brasa" },
+    lojas_max: 5,
+    unidades: UNIDADES_DEMO.map((u, i) => {
+      const b = base[i];
+      const pedidos = Math.round(b.ped * f * (f > 1 ? 0.9 : 1));
+      return {
+        ...u,
+        publicada: true,
+        tem_endereco: true,
+        pedidos,
+        faturamento: Math.round(pedidos * b.tk * 100) / 100,
+        cancelados: b.canc * (f > 1 ? Math.ceil(f / 3) : 1),
+        em_andamento: b.and,
+        mesas_abertas: b.mesas,
+        caixa_aberto: b.cx,
+        entrega: Math.round(pedidos * b.e),
+        retirada: Math.round(pedidos * b.r),
+        mesa: Math.round(pedidos * b.m),
+        balcao: pedidos - Math.round(pedidos * b.e) - Math.round(pedidos * b.r) - Math.round(pedidos * b.m),
+        dias: Array.from({ length: f }, (_, d) => ({ dia: new Date(Date.now() - (f - 1 - d) * 86400000).toISOString().slice(0, 10), valor: Math.round(b.ped * b.tk * (0.75 + ((d * 7 + i * 3) % 5) / 10)) })),
+      };
+    }),
+    fregueses_novos: 14 * f,
+    fregueses_total: 2184,
+    fregueses_varias: 312,
+  };
+}

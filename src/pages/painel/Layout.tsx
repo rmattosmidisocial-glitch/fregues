@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { LifeBuoy, Activity, Armchair, Calculator, BookOpen, ChefHat, ClipboardList, Link2, Lock, LogOut, Map as MapIcon, UserRound, MessagesSquare, Settings, Sparkles, Users, Workflow, X, BarChart3, TrendingDown, ChevronUp, ChevronDown, Moon, Sun, Store } from "lucide-react";
+import { LifeBuoy, Activity, Armchair, Calculator, BookOpen, ChefHat, ClipboardList, Link2, Lock, LogOut, Map as MapIcon, UserRound, MessagesSquare, Settings, Sparkles, Users, Workflow, X, BarChart3, TrendingDown, ChevronUp, ChevronDown, Moon, Sun, Store, Building2, Check } from "lucide-react";
 import { useCrescer } from "../../data/crescer";
 import { useSalao } from "../../data/salao";
 import { useAtendimentoPainel } from "../../data/atendimento";
@@ -14,7 +14,7 @@ import { Salao } from "./Salao";
 import { Caixa } from "./Caixa";
 import { Logo } from "../../components/Logo";
 import type { Rota } from "../../router";
-import { supabase, useDados } from "../../data/dados";
+import { nomeUnidade, supabase, trocarUnidade, useDados } from "../../data/dados";
 import { Login } from "./Login";
 import { Pulso } from "./Pulso";
 import { Pedidos } from "./Pedidos";
@@ -27,6 +27,7 @@ import { LinkDaLoja } from "./LinkDaLoja";
 import { Configuracoes } from "./Configuracoes";
 import { Relatorios } from "./Relatorios";
 import { Prejuizos } from "./Prejuizos";
+import { Rede } from "./Rede";
 import { AceiteTermos, VERSAO_TERMOS } from "../publico/Legal";
 import { MarcaDagua } from "../../components/MarcaDagua";
 import { ImpressaoAutomatica } from "../../components/ImpressaoAutomatica";
@@ -38,6 +39,7 @@ import type { Modulo } from "../../data/dados";
 
 type Item = { rota: Rota; rotulo: string; curto: string; icone: React.ReactNode; grupo: "Operação" | "Crescer" | "Loja" };
 const ITENS: Item[] = [
+  { rota: "rede", rotulo: "Central da rede", curto: "Central", grupo: "Operação", icone: <Building2 className="h-5 w-5" /> },
   { rota: "painel", rotulo: "Pulso", curto: "Pulso", grupo: "Operação", icone: <Activity className="h-5 w-5" /> },
   { rota: "caixa", rotulo: "Caixa e balcão", curto: "Caixa", grupo: "Operação", icone: <Calculator className="h-5 w-5" /> },
   { rota: "salao", rotulo: "Salão e mesas", curto: "Salão", grupo: "Operação", icone: <Armchair className="h-5 w-5" /> },
@@ -61,6 +63,58 @@ const POR_PAPEL: Record<string, Rota[]> = {
   garcom: ["salao"],
   entregador: ["pedidos"],
 };
+
+/** Rede: troca de unidade no cartão da loja (menu lateral). */
+function SeletorUnidade({ rota }: { rota: Rota }) {
+  const d = useDados();
+  const [aberto, setAberto] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!aberto) return;
+    const fora = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setAberto(false);
+    document.addEventListener("mousedown", fora);
+    return () => document.removeEventListener("mousedown", fora);
+  }, [aberto]);
+  const atual = d.lojas.find((l) => l.slug === d.loja.slug);
+  return (
+    <div ref={ref} className="relative">
+      <button onClick={() => setAberto(!aberto)} aria-haspopup="menu" aria-expanded={aberto} aria-label="Trocar de unidade" className="flex w-full items-start justify-between gap-2 text-left">
+        <span className="min-w-0">
+          <span className="block truncate font-display text-[17px] font-bold leading-tight">{d.loja.nome}</span>
+          <span className="block truncate text-[13px] text-areia">{atual?.unidade ? nomeUnidade(atual) : d.loja.bairro}</span>
+        </span>
+        <ChevronDown className="mt-1 h-4 w-4 shrink-0 text-areia" />
+      </button>
+      {aberto && (
+        <div role="menu" className="menu-solido absolute left-0 top-full z-50 mt-2 w-full min-w-[220px] rounded-2xl border border-linha p-1.5 shadow-2xl">
+          {d.central && (
+            <a role="menuitem" href="#rede" onClick={() => setAberto(false)} className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[14px] font-semibold hover:bg-grafite ${rota === "rede" ? "text-brasa" : ""}`}>
+              <Building2 className="h-4 w-4" /> Central da rede
+            </a>
+          )}
+          {d.lojas.map((l) => (
+            <button
+              key={l.id}
+              role="menuitem"
+              onClick={() => {
+                setAberto(false);
+                if (l.slug !== d.loja.slug) trocarUnidade(l.slug, rota === "rede" ? "painel" : rota);
+              }}
+              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[14px] hover:bg-grafite"
+            >
+              <span className={`h-2 w-2 shrink-0 rounded-full ${l.aberta ? "bg-manjericao" : "bg-fumo"}`} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold">{nomeUnidade(l)}</span>
+                {l.unidade && <span className="block truncate text-[12px] text-areia">{l.nome}</span>}
+              </span>
+              {l.slug === d.loja.slug && <Check className="h-4 w-4 shrink-0 text-brasa" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 type Acao = { rotulo: string; icone: React.ReactNode; href?: string; onClick?: () => void; perigo?: boolean };
 
@@ -148,12 +202,17 @@ export function PainelLayout({ rota }: { rota: Rota }) {
   const tema = useTema();
   const TODOS_VIS = (restrito ? ITENS.filter((i) => restrito.includes(i.rota)) : ITENS).filter((i) => i.rota !== "relatorios" || d.modo === "demo" || d.loja.relatorios_ativo);
   // Configurações sai da lista de abas e vai para o menu da conta, sobrando espaço para as abas do dia a dia
-  const ITENS_VIS = TODOS_VIS.filter((i) => i.rota !== "config");
+  // rede: a central só aparece para quem cuida de todas as unidades, numa empresa com mais de uma
+  const ehRede = d.central && d.lojas.length > 1;
+  const ITENS_VIS = TODOS_VIS.filter((i) => i.rota !== "config" && (i.rota !== "rede" || ehRede));
+  const outrasUnidades = d.lojas.filter((l) => l.slug !== d.loja.slug);
   const temConfig = TODOS_VIS.some((i) => i.rota === "config");
   const acoesConta: Acao[] = [
     ...(!restrito ? [{ rotulo: "Minha loja", icone: <Store className="h-4 w-4" />, href: "#loja" }] : []),
     { rotulo: tema === "noturno" ? "Modo claro" : "Modo escuro", icone: tema === "noturno" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />, onClick: () => definirTema(tema === "noturno" ? "claro" : "noturno") },
     { rotulo: "Ajuda e suporte", icone: <LifeBuoy className="h-4 w-4" />, onClick: () => setAjuda(true) },
+    ...(ehRede ? [{ rotulo: "Central da rede", icone: <Building2 className="h-4 w-4" />, href: "#rede" }] : []),
+    ...outrasUnidades.map((l) => ({ rotulo: `Ir para ${nomeUnidade(l)}`, icone: <Store className="h-4 w-4" />, onClick: () => trocarUnidade(l.slug, rota === "rede" ? "painel" : rota) })),
     ...(temConfig ? [{ rotulo: "Configurações", icone: <Settings className="h-4 w-4" />, href: "#config" }] : []),
     ...(d.sessao ? [{ rotulo: "Minha conta", icone: <UserRound className="h-4 w-4" />, onClick: () => setConta(true) }] : []),
     ...(d.sessao ? [{ rotulo: "Sair", icone: <LogOut className="h-4 w-4" />, onClick: () => d.acoes.sair(), perigo: true }] : []),
@@ -250,8 +309,14 @@ export function PainelLayout({ rota }: { rota: Rota }) {
           <Logo />
         </a>
         <div className="mt-5 rounded-2xl bg-grafite p-3">
-          <p className="font-display text-[17px] font-bold leading-tight">{d.loja.nome}</p>
-          <p className="text-[13px] text-areia">{d.loja.bairro}</p>
+          {d.lojas.length > 1 ? (
+            <SeletorUnidade rota={rota} />
+          ) : (
+            <>
+              <p className="font-display text-[17px] font-bold leading-tight">{d.loja.nome}</p>
+              <p className="text-[13px] text-areia">{d.loja.bairro}</p>
+            </>
+          )}
           <button onClick={() => setAberta(!aberta)} className={`mt-3 flex w-full items-center justify-between rounded-xl px-3 py-2 text-[14px] font-semibold ${aberta && d.loja.aberto ? "bg-[#e2f2ea] text-[#1b6149]" : aberta ? "bg-[#fcefd9] text-[#7a4600]" : "bg-[#fbe4e0] text-[#9b3530]"}`}>
             <span className="text-left">
               {!aberta ? "Loja desligada" : d.loja.aberto ? "Loja aberta" : "Fora do horário"}
@@ -335,6 +400,7 @@ export function PainelLayout({ rota }: { rota: Rota }) {
           {rota === "config" && <Configuracoes />}
           {rota === "relatorios" && chefe && <Relatorios />}
           {rota === "prejuizos" && chefe && <Prejuizos />}
+          {rota === "rede" && (ehRede ? <Rede /> : <p className="rounded-2xl bg-grafite p-4 text-areia">A central aparece quando a empresa tem mais de uma unidade.</p>)}
         </main>
       </div>
 
