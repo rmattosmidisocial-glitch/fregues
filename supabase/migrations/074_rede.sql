@@ -68,8 +68,7 @@ begin
 end $$;
 
 -- editar a loja: dono/gerente e só da unidade a que tem acesso
-drop policy if exists store_editar on public.stores;
-create policy store_editar on public.stores for update to authenticated
+alter policy store_editar on public.stores
   using (public.papel_na_loja(id) in ('dono', 'gerente')) with check (public.papel_na_loja(id) in ('dono', 'gerente'));
 
 -- ---------- lojas que o login pode abrir ----------
@@ -102,8 +101,8 @@ end $$;
 revoke all on function public.equipe_vincular_srv(uuid, uuid, text, uuid) from public, anon, authenticated;
 grant execute on function public.equipe_vincular_srv(uuid, uuid, text, uuid) to service_role;
 
-drop function if exists public.equipe_listar(uuid);
-create or replace function public.equipe_listar(p_store uuid)
+-- lista com a unidade de cada pessoa (função nova: a antiga continua para quem ainda usa)
+create or replace function public.equipe_listar_rede(p_store uuid)
 returns table (user_id uuid, email text, papel text, ultimo_login timestamptz, provisoria boolean, unidade_id uuid, unidade text)
 language plpgsql stable security definer set search_path = public, auth as $$
 declare v_org uuid := public.store_org(p_store);
@@ -115,7 +114,7 @@ begin
     where m.org_id = v_org and (public.sou_central(v_org) or m.store_id = p_store)
     order by m.role = 'dono' desc, m.store_id nulls first, u.email;
 end $$;
-grant execute on function public.equipe_listar(uuid) to authenticated;
+grant execute on function public.equipe_listar_rede(uuid) to authenticated;
 
 create or replace function public.equipe_unidade(p_store uuid, p_user uuid, p_unidade uuid) returns void
 language plpgsql security definer set search_path = public as $$

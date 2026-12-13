@@ -838,7 +838,9 @@ function Equipe() {
   const [erro, setErro] = useState("");
   const carregar = async () => {
     if (!supabase || !d.loja.id) return setLista([]);
-    const { data } = await supabase.rpc("equipe_listar", { p_store: d.loja.id });
+    // com a unidade de cada pessoa (rede); se o banco ainda não tiver, usa a lista simples
+    const r = await supabase.rpc("equipe_listar_rede", { p_store: d.loja.id });
+    const { data } = r.error ? await supabase.rpc("equipe_listar", { p_store: d.loja.id }) : r;
     setLista((data as Membro[]) ?? []);
   };
   useEffect(() => {
