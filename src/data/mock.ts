@@ -386,8 +386,9 @@ export const UNIDADES_DEMO = [
 /** O que a central recebe do servidor (rede_resumo). */
 export type ResumoRede = {
   desde: string;
-  rede: { nome: string; rede_slug: string | null };
+  rede: { nome: string; rede_slug: string | null; avisos?: { cardapio?: boolean; queda?: boolean; caixa?: boolean } | null };
   lojas_max: number | null;
+  alteracoes_cardapio?: number;
   unidades: {
     id: string;
     slug: string;
@@ -409,6 +410,10 @@ export type ResumoRede = {
     mesa: number;
     balcao: number;
     dias: { dia: string; valor: number }[];
+    faturamento_anterior?: number;
+    caixa_desde?: string | null;
+    nota?: number | null;
+    avaliacoes?: number;
   }[];
   fregueses_novos: number;
   fregueses_total: number;
@@ -418,14 +423,15 @@ export type ResumoRede = {
 export function resumoRedeDemo(dias: number): ResumoRede {
   const f = Math.max(1, dias);
   const base = [
-    { ped: 46, tk: 58.4, canc: 1, and: 5, mesas: 3, cx: true, e: 0.62, r: 0.18, m: 0.15 },
-    { ped: 38, tk: 63.9, canc: 2, and: 3, mesas: 5, cx: true, e: 0.48, r: 0.12, m: 0.32 },
-    { ped: 21, tk: 71.2, canc: 0, and: 0, mesas: 0, cx: false, e: 0.75, r: 0.2, m: 0.0 },
+    { ped: 46, tk: 58.4, canc: 1, and: 5, mesas: 3, cx: true, e: 0.62, r: 0.18, m: 0.15, ant: 0.96, cxh: 5, nota: 4.8, av: 126 },
+    { ped: 38, tk: 63.9, canc: 2, and: 3, mesas: 5, cx: true, e: 0.48, r: 0.12, m: 0.32, ant: 0.98, cxh: 31, nota: 4.4, av: 98 },
+    { ped: 21, tk: 71.2, canc: 0, and: 0, mesas: 0, cx: false, e: 0.75, r: 0.2, m: 0.0, ant: 1.55, cxh: 0, nota: 4.7, av: 41 },
   ];
   return {
     desde: new Date(Date.now() - (f - 1) * 86400000).toISOString(),
-    rede: { nome: "Brasa Burger", rede_slug: "brasa" },
+    rede: { nome: "Brasa Burger", rede_slug: "brasa", avisos: { cardapio: true, queda: true, caixa: true } },
     lojas_max: 5,
+    alteracoes_cardapio: 3,
     unidades: UNIDADES_DEMO.map((u, i) => {
       const b = base[i];
       const pedidos = Math.round(b.ped * f * (f > 1 ? 0.9 : 1));
@@ -439,6 +445,10 @@ export function resumoRedeDemo(dias: number): ResumoRede {
         em_andamento: b.and,
         mesas_abertas: b.mesas,
         caixa_aberto: b.cx,
+        caixa_desde: b.cx ? new Date(Date.now() - b.cxh * 3600000).toISOString() : null,
+        faturamento_anterior: Math.round(pedidos * b.tk * b.ant * 100) / 100,
+        nota: b.nota,
+        avaliacoes: b.av,
         entrega: Math.round(pedidos * b.e),
         retirada: Math.round(pedidos * b.r),
         mesa: Math.round(pedidos * b.m),

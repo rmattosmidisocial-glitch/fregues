@@ -3,7 +3,7 @@
 import { chromium } from "playwright";
 const b = await chromium.launch();
 const achados = [];
-const rotas = ["painel", "pedidos", "caixa", "salao", "atendimento", "mapa", "fregueses", "automacoes", "formularios", "links", "cardapio", "relatorios", "prejuizos", "config", "loja", "bio", "pesquisa", "termos", "privacidade", "inicio", "rede"];
+const rotas = ["painel", "pedidos", "caixa", "salao", "atendimento", "mapa", "fregueses", "automacoes", "formularios", "links", "cardapio", "relatorios", "prejuizos", "config", "loja", "bio", "pesquisa", "termos", "privacidade", "inicio", "rede", "rede-fregueses", "rede-relatorios", "rede-prejuizos", "rede-cardapio", "rede-bio", "rede-equipe", "rede-config"];
 for (const [w, h, nome] of [
   [1366, 850, "desk"],
   [390, 844, "cel"],

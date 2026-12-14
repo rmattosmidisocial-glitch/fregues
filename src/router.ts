@@ -1,6 +1,38 @@
 import { useEffect, useState } from "react";
 
-export const ROTAS = ["inicio", "painel", "pedidos", "caixa", "salao", "atendimento", "mapa", "fregueses", "automacoes", "formularios", "links", "cardapio", "loja", "bio", "pesquisa", "admin", "mesa", "config", "termos", "privacidade", "redefinir", "relatorios", "prejuizos", "rede"] as const;
+export const ROTAS = [
+  "inicio",
+  "painel",
+  "pedidos",
+  "caixa",
+  "salao",
+  "atendimento",
+  "mapa",
+  "fregueses",
+  "automacoes",
+  "formularios",
+  "links",
+  "cardapio",
+  "loja",
+  "bio",
+  "pesquisa",
+  "admin",
+  "mesa",
+  "config",
+  "termos",
+  "privacidade",
+  "redefinir",
+  "relatorios",
+  "prejuizos",
+  "rede",
+  "rede-fregueses",
+  "rede-relatorios",
+  "rede-prejuizos",
+  "rede-cardapio",
+  "rede-bio",
+  "rede-equipe",
+  "rede-config",
+] as const;
 export type Rota = (typeof ROTAS)[number];
 
 // Endereço curto da loja (fregues.app/to-brocado ou to-brocado.dominio) sem # abre direto a loja do cliente

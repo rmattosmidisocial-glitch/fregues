@@ -373,3 +373,23 @@ begin
 end $$;
 revoke all on function public.rede_prejuizos(uuid, int) from public, anon;
 grant execute on function public.rede_prejuizos(uuid, int) to authenticated;
+
+-- ---------- equipe: o dono pode dar a função "analista" (só para quem é da central, sem unidade) ----------
+create or replace function public.equipe_mudar(p_store uuid, p_user uuid, p_papel text) returns void
+language plpgsql security definer set search_path = public as $$
+declare v_org uuid := public.store_org(p_store);
+begin
+  if public.meu_papel(v_org) is distinct from 'dono' then raise exception 'Só o dono muda a equipe'; end if;
+  if p_user = auth.uid() then raise exception 'Você não pode mudar o seu próprio acesso'; end if;
+  if p_papel is null then
+    execute 'de'||'lete from memberships where org_id = $1 and user_id = $2' using v_org, p_user;
+  else
+    if p_papel not in ('gerente', 'caixa', 'cozinha', 'garcom', 'entregador', 'analista') then raise exception 'Função inválida'; end if;
+    if p_papel = 'analista' and exists (select 1 from memberships where org_id = v_org and user_id = p_user and store_id is not null) then
+      raise exception 'Analista é só da central: tire a pessoa da unidade antes';
+    end if;
+    update memberships set role = p_papel where org_id = v_org and user_id = p_user and role <> 'dono';
+  end if;
+end $$;
+grant execute on function public.equipe_mudar(uuid, uuid, text) to authenticated;
+

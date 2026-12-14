@@ -39,10 +39,28 @@ const lerSlug = () => {
 export function trocarUnidade(slug: string, rota = "painel") {
   try {
     localStorage.setItem("fregues-loja", slug);
+    // quem é da central entrou numa unidade: o painel da unidade abre (com o botão de voltar para a central)
+    sessionStorage.setItem("fregues-na-unidade", slug);
   } catch {
     /* segue pelo endereço */
   }
   window.location.href = `/?r=${encodeURIComponent(slug)}#${rota}`;
+}
+/** Central da rede: sai da unidade e volta para a visão da rede. */
+export function voltarParaCentral() {
+  try {
+    sessionStorage.removeItem("fregues-na-unidade");
+  } catch {
+    /* segue */
+  }
+  window.location.hash = "#rede";
+}
+export function estaNaUnidade() {
+  try {
+    return !!sessionStorage.getItem("fregues-na-unidade");
+  } catch {
+    return false;
+  }
 }
 /** Endereço curto da loja para mandar aos clientes. */
 export const linkDaLoja = (slug: string) => (DOMINIO ? `https://${slug}.${DOMINIO}` : `${window.location.origin}/${slug}`);
@@ -190,7 +208,7 @@ export type NovoPedido = {
   cupom?: string;
 };
 export type Cupom = { id: string; codigo: string; tipo: "percentual" | "valor" | "entrega"; valor: number; minimo: number; validade: string | null; limite_total: number | null; uma_por_cliente: boolean; primeiro_pedido: boolean; ativo: boolean; usos?: number; desconto?: number; vendas?: number };
-export type Papel = "dono" | "gerente" | "caixa" | "cozinha" | "garcom" | "entregador" | null;
+export type Papel = "dono" | "gerente" | "caixa" | "cozinha" | "garcom" | "entregador" | "analista" | null;
 export type NovoFregues = { nome: string; telefone: string; aniversario?: string; tags?: string[]; obs?: string; aceitaMarketing?: boolean };
 export type ZonaCampos = Partial<{ nome: string; cor: string; taxa: number; tempoMin: number; tempoMax: number; minimo: number; gratisAcima: number | null; raioKm: number | null }>;
 export type Lead = { id: string; telefone: string; nome: string | null; quando: string; avisadoEm: string | null };

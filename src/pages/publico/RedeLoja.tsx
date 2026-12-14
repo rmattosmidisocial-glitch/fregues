@@ -1,18 +1,20 @@
 // Link da rede (/rede/<nome>): o freguês informa o endereço e vai para a unidade que entrega ali.
 // Também lista as unidades para quem quer retirar ou já sabe onde pedir.
 import { useEffect, useState } from "react";
-import { MapPin, Search, Store } from "lucide-react";
+import { AtSign, MapPin, MessageCircle, Search, Store } from "lucide-react";
 import { Logo } from "../../components/Logo";
 import { nomeUnidade, supabase } from "../../data/dados";
 import { buscarCep, localizar } from "../../data/endereco";
 import { brl } from "../../data/mock";
 
 type Unidade = { slug: string; nome: string; unidade: string | null; regiao: string | null; bairro: string | null; aberta: boolean; logo_url: string | null };
-type Rede = { nome: string; unidades: Unidade[] };
+type Rede = { nome: string; unidades: Unidade[]; logo_url?: string | null; cor?: string | null; instagram?: string | null; whatsapp?: string | null };
 type Escolha = { atende: boolean; slug?: string; nome?: string; unidade?: string | null; taxa?: number; tempo_min?: number; tempo_max?: number; bairro?: string };
 
 const DEMO: Rede = {
   nome: "Brasa Burger",
+  instagram: "brasaburger",
+  whatsapp: "21999990000",
   unidades: [
     { slug: "brasa-burger", nome: "Brasa Burger", unidade: "Unidade 1", regiao: "Penha", bairro: "Vila da Penha", aberta: true, logo_url: null },
     { slug: "brasa-burger-tijuca", nome: "Brasa Burger Tijuca", unidade: "Unidade 2", regiao: "Tijuca", bairro: "Tijuca", aberta: true, logo_url: null },
@@ -73,9 +75,10 @@ export function RedeLoja() {
       </div>
     );
 
-  const logo = rede.unidades.find((u) => u.logo_url)?.logo_url;
+  const logo = rede.logo_url || rede.unidades.find((u) => u.logo_url)?.logo_url;
+  const cor = rede.cor || undefined;
   return (
-    <div className="min-h-screen bg-carvao text-papel">
+    <div className="min-h-screen bg-carvao text-papel" style={cor ? ({ "--color-brasa": cor } as React.CSSProperties) : undefined}>
       <div className="mx-auto max-w-[560px] px-4 py-8">
         <div className="text-center">
           {logo ? <img src={logo} alt="" className="mx-auto h-20 w-20 rounded-full object-cover" /> : <Store className="mx-auto h-12 w-12 text-brasa" />}
@@ -134,6 +137,20 @@ export function RedeLoja() {
             </li>
           ))}
         </ul>
+        {(rede.instagram || rede.whatsapp) && (
+          <div className="mt-6 flex justify-center gap-2">
+            {rede.instagram && (
+              <a href={`https://instagram.com/${rede.instagram}`} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 rounded-full border border-linha bg-forno px-4 py-2.5 text-[14px] font-semibold">
+                <AtSign className="h-4 w-4" /> Instagram
+              </a>
+            )}
+            {rede.whatsapp && (
+              <a href={`https://wa.me/55${rede.whatsapp}`} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 rounded-full border border-linha bg-forno px-4 py-2.5 text-[14px] font-semibold">
+                <MessageCircle className="h-4 w-4" /> WhatsApp
+              </a>
+            )}
+          </div>
+        )}
         <p className="mt-8 flex justify-center opacity-70">
           <a href="https://usefregues.com.br" className="flex items-center gap-1.5 text-[12px] text-areia">
             Loja feita com <Logo />

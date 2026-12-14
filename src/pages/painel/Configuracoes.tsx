@@ -1016,7 +1016,7 @@ function Equipe() {
 
 // ---------- 15. Minha assinatura ----------
 type Fatura = { id: string; competencia: string; vencimento: string; valor: number; status: string; pago_em: string | null; link: string | null };
-function Assinatura() {
+export function Assinatura() {
   const [a, setA] = useState<{ status: string; plano_nome: string; valor: number; teste_ate: string | null; proximo_vencimento: string | null } | null>(null);
   const [faturas, setFaturas] = useState<Fatura[]>([]);
   useEffect(() => {

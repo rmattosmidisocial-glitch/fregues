@@ -21,7 +21,7 @@ export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ erro: "Use POST" });
   if (!SERVICE) return res.status(500).json({ erro: "Falta configurar o servidor" });
   const jwt = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
-  const { org_id, email, papel, senha, unidade } = req.body || {};
+  const { org_id, email, papel, senha, unidade, acao, user_id } = req.body || {};
   if (!jwt || !org_id) return res.status(401).json({ erro: "Entre de novo no painel." });
 
   // quem pediu é o dono desta loja?
@@ -33,6 +33,25 @@ export default async function handler(req, res) {
     .then((r) => (r.ok ? r.json() : null))
     .catch(() => null);
   if (p !== "dono") return res.status(403).json({ erro: "Só o dono da loja cadastra a equipe." });
+
+  // nova senha provisória para alguém da equipe (esqueceu a senha)
+  if (acao === "senha") {
+    if (String(senha || "").length < 8) return res.status(400).json({ erro: "A senha provisória precisa ter 8 caracteres ou mais." });
+    try {
+      const m = await lerServidor("memberships", `org_id=eq.${encodeURIComponent(org_id)}&user_id=eq.${encodeURIComponent(user_id || "")}&select=role`);
+      if (!m.length) return res.status(404).json({ erro: "Essa pessoa não é da sua equipe." });
+      if (m[0].role === "dono") return res.status(403).json({ erro: "A senha do dono só ele mesmo troca." });
+      const outras = await lerServidor("memberships", `user_id=eq.${encodeURIComponent(user_id)}&org_id=neq.${encodeURIComponent(org_id)}&select=org_id`);
+      const adm = await lerServidor("platform_admins", `user_id=eq.${encodeURIComponent(user_id)}&select=user_id`);
+      if (adm.length) return res.status(403).json({ erro: "Esse login é de um administrador do Freguês." });
+      if (outras.length) return res.status(409).json({ erro: "Esse login também é de outra empresa. Peça para a pessoa usar Esqueci a senha." });
+      await auth(`users/${encodeURIComponent(user_id)}`, "PUT", { password: senha, user_metadata: { trocar_senha: true } });
+      return res.status(200).json({ ok: true });
+    } catch (e) {
+      await erroServidor("conta/equipe-senha", e);
+      return res.status(500).json({ erro: e.message });
+    }
+  }
 
   const em = String(email || "")
     .trim()

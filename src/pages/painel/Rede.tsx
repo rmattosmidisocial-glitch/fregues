@@ -1,7 +1,7 @@
 // Central da rede: os números de todas as unidades juntos e de cada uma, e a gestão das unidades.
 // Só aparece para quem é da central (login sem unidade fixa) numa empresa com mais de uma unidade (ou plano Rede).
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, Building2, Check, Copy, Link2, Pencil, Plus, Store, Users } from "lucide-react";
+import { AlertTriangle, ArrowRight, Building2, Pencil, Plus, Store, Users } from "lucide-react";
 import { nomeUnidade, supabase, trocarUnidade, useDados } from "../../data/dados";
 import { brl, resumoRedeDemo, type ResumoRede } from "../../data/mock";
 
@@ -36,7 +36,7 @@ export function Rede() {
     if (error) return setErro(error.message.replace(/^.*?:\s*/, ""));
     setErro("");
     const x = data as ResumoRede;
-    setR({ ...x, unidades: x.unidades.map((u) => ({ ...u, faturamento: Number(u.faturamento), dias: u.dias.map((y) => ({ ...y, valor: Number(y.valor) })) })) });
+    setR({ ...x, unidades: x.unidades.map((u) => ({ ...u, faturamento: Number(u.faturamento), faturamento_anterior: Number(u.faturamento_anterior ?? 0), dias: u.dias.map((y) => ({ ...y, valor: Number(y.valor) })) })) });
   }, [real, dias, d.loja.org_id]);
 
   useEffect(() => {
@@ -81,6 +81,8 @@ export function Rede() {
         </div>
       </div>
 
+      <AvisosRede r={r} dias={dias} />
+
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Kpi k={`Faturamento da rede (${per})`} v={brl(fat)} s={`${ped} pedidos`} />
         <Kpi k="Ticket médio" v={ped ? brl(fat / ped) : "—"} s={canc ? `${canc} ${canc === 1 ? "cancelado" : "cancelados"}` : "nenhum cancelado"} />
@@ -113,20 +115,17 @@ export function Rede() {
         <h2 className="font-semibold">Unidades</h2>
         <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {U.map((u) => (
-            <Unidade key={u.id} u={u} cor={cor(u)} aqui={u.slug === d.loja.slug} recarregar={carregar} />
+            <Unidade key={u.id} u={u} cor={cor(u)} recarregar={carregar} />
           ))}
         </div>
       </section>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <LinkDaRede r={r} recarregar={carregar} />
-        {d.papel === "dono" && <NovaUnidade unidades={U} max={r.lojas_max} recarregar={carregar} />}
-      </div>
+      {d.papel === "dono" && <NovaUnidade unidades={U} max={r.lojas_max} recarregar={carregar} />}
     </div>
   );
 }
 
-function Unidade({ u, cor, aqui, recarregar }: { u: U; cor: string; aqui: boolean; recarregar: () => void }) {
+function Unidade({ u, cor, recarregar }: { u: U; cor: string; recarregar: () => void }) {
   const d = useDados();
   const [editar, setEditar] = useState(false);
   const [rot, setRot] = useState(u.unidade ?? "");
@@ -138,7 +137,10 @@ function Unidade({ u, cor, aqui, recarregar }: { u: U; cor: string; aqui: boolea
     { k: "Mesa", n: u.mesa, c: "#2f7d77" },
     { k: "Balcão", n: u.balcao, c: "#8b7cf6" },
   ];
-  const tot = Math.max(1, canais.reduce((t, c) => t + c.n, 0));
+  const tot = Math.max(
+    1,
+    canais.reduce((t, c) => t + c.n, 0),
+  );
   const avisos = [!u.publicada && "fora do ar", !u.tem_endereco && "sem endereço", !u.caixa_aberto && u.aberta && "caixa fechado"].filter(Boolean) as string[];
   return (
     <article className="rounded-3xl border border-linha bg-forno p-4" style={{ borderTop: `4px solid ${cor}` }}>
@@ -208,67 +210,48 @@ function Unidade({ u, cor, aqui, recarregar }: { u: U; cor: string; aqui: boolea
           </div>
         </form>
       ) : (
-        <div className="mt-3 flex gap-2">
-          <button onClick={() => trocarUnidade(u.slug, "painel")} disabled={aqui} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-papel py-2.5 text-[14px] font-bold text-carvao disabled:opacity-50">
-            {aqui ? "Você está nela" : "Abrir painel"} {!aqui && <ArrowRight className="h-4 w-4" />}
-          </button>
-          <button onClick={() => setEditar(true)} aria-label={`Renomear ${nomeUnidade(u)}`} title="Rótulo e região" className="rounded-xl border border-linha px-3 text-areia hover:text-papel">
-            <Pencil className="h-4 w-4" />
-          </button>
-        </div>
+        d.papel !== "analista" && (
+          <div className="mt-3 flex gap-2">
+            <button onClick={() => trocarUnidade(u.slug, "painel")} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-papel py-2.5 text-[14px] font-bold text-carvao">
+              Entrar na unidade <ArrowRight className="h-4 w-4" />
+            </button>
+            {d.papel === "dono" && (
+              <button onClick={() => setEditar(true)} aria-label={`Renomear ${nomeUnidade(u)}`} title="Rótulo e região" className="rounded-xl border border-linha px-3 text-areia hover:text-papel">
+                <Pencil className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+        )
       )}
     </article>
   );
 }
 
-function LinkDaRede({ r, recarregar }: { r: ResumoRede; recarregar: () => void }) {
-  const d = useDados();
-  const [slug, setSlug] = useState(r.rede.rede_slug ?? "");
-  const [msg, setMsg] = useState("");
-  const [copiado, setCopiado] = useState(false);
-  const link = r.rede.rede_slug ? `${window.location.origin}/rede/${r.rede.rede_slug}` : "";
+/** Avisos ligados em Configurações da rede: queda nas vendas, caixa aberto há mais de um dia e mudanças no cardápio. */
+function AvisosRede({ r, dias }: { r: ResumoRede; dias: number }) {
+  const av = { cardapio: true, queda: true, caixa: true, ...(r.rede.avisos ?? {}) };
+  const lista: { t: string; href?: string }[] = [];
+  for (const u of r.unidades) {
+    const ant = Number(u.faturamento_anterior ?? 0);
+    if (av.queda && ant >= 200 && u.faturamento < ant * 0.7) lista.push({ t: `${nomeUnidade(u)} vendeu ${Math.round((1 - u.faturamento / ant) * 100)}% menos que ${dias === 1 ? "ontem até esta hora" : `nos ${dias} dias anteriores`} (${brl(u.faturamento)} × ${brl(ant)}).` });
+    if (av.caixa && u.caixa_desde && Date.now() - new Date(u.caixa_desde).getTime() > 24 * 3600000) lista.push({ t: `O caixa da ${nomeUnidade(u)} está aberto desde ${new Date(u.caixa_desde).toLocaleDateString("pt-BR")} ${new Date(u.caixa_desde).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}.` });
+  }
+  if (av.cardapio && (r.alteracoes_cardapio ?? 0) > 0) lista.push({ t: `${r.alteracoes_cardapio} ${r.alteracoes_cardapio === 1 ? "mudança" : "mudanças"} no cardápio das unidades ${dias === 1 ? "hoje" : `em ${dias} dias`}.`, href: "#rede-cardapio" });
+  if (!lista.length) return null;
   return (
-    <section className="rounded-3xl border border-linha bg-forno p-5">
-      <h2 className="flex items-center gap-2 font-semibold">
-        <Link2 className="h-4 w-4 text-brasa" /> Link da rede
-      </h2>
-      <p className="mt-1 text-[13px] text-areia">Um link só para divulgar. O freguês informa o endereço e o pedido cai na unidade que entrega ali.</p>
-      {link && (
-        <div className="mt-3 flex items-center gap-2 rounded-xl bg-grafite p-2 pl-3 text-[14px]">
-          <span className="min-w-0 flex-1 truncate font-semibold">{link}</span>
-          <button
-            onClick={() => {
-              navigator.clipboard?.writeText(link);
-              setCopiado(true);
-              setTimeout(() => setCopiado(false), 1500);
-            }}
-            className="flex items-center gap-1 rounded-lg bg-papel px-3 py-1.5 text-[13px] font-bold text-carvao"
-          >
-            {copiado ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {copiado ? "Copiado" : "Copiar"}
-          </button>
-        </div>
-      )}
-      {d.papel === "dono" && (
-        <form
-          className="mt-3 flex gap-2"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (d.modo !== "real" || !supabase) return setMsg("Na demonstração o link não muda.");
-            const { error } = await supabase.rpc("rede_definir_link", { p_org: d.loja.org_id, p_slug: slug });
-            if (error) return setMsg(error.message.replace(/^.*?:\s*/, ""));
-            setMsg("Link salvo.");
-            recarregar();
-          }}
-        >
-          <span className="flex min-w-0 flex-1 items-center rounded-xl border border-linha bg-carvao px-3 text-[14px]">
-            <span className="shrink-0 text-areia">/rede/</span>
-            <input value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))} placeholder="nome-da-rede" aria-label="Endereço da rede" className="min-w-0 flex-1 bg-transparent py-2 outline-none" />
-          </span>
-          <button className="rounded-xl bg-brasa px-4 text-[14px] font-bold text-carvao">Salvar</button>
-        </form>
-      )}
-      {msg && <p className="mt-2 text-[13px] text-areia">{msg}</p>}
-    </section>
+    <ul className="space-y-2">
+      {lista.map((a, i) => (
+        <li key={i} className="flex items-start gap-2.5 rounded-2xl bg-[#fcefd9] px-4 py-3 text-[14px] text-[#7a4600]">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span className="min-w-0 flex-1">{a.t}</span>
+          {a.href && (
+            <a href={a.href} className="shrink-0 font-semibold underline">
+              Ver
+            </a>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -336,7 +319,7 @@ function NovaUnidade({ unidades, max, recarregar }: { unidades: U[]; max: number
       )}
       {msg && <p className="mt-2 text-[13px] text-areia">{msg}</p>}
       <p className="mt-3 flex items-start gap-1.5 text-[12px] text-areia">
-        <Users className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Para a equipe de uma unidade ver só a dela, escolha a unidade da pessoa em Configurações → Equipe.
+        <Users className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Para a equipe de uma unidade ver só a dela, cadastre a pessoa em Equipe da rede escolhendo a unidade.
       </p>
     </section>
   );
