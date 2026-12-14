@@ -358,12 +358,13 @@ declare v_desde timestamptz := now() - make_interval(days => greatest(p_dias, 1)
 begin
   if not public.sou_central(p_org) then raise exception 'Só a central vê os prejuízos da rede'; end if;
   return jsonb_build_object(
-    'unidades', coalesce((select jsonb_agg(jsonb_build_object('store_id', s.id, 'unidade', coalesce(s.unidade, s.nome),
-        'venda', coalesce(sum(p.valor_venda), 0), 'custo', coalesce(sum(p.custo), 0), 'lancamentos', count(p.id),
-        'devolucao', coalesce(sum(p.custo) filter (where p.tipo = 'devolucao'), 0),
-        'desperdicio', coalesce(sum(p.custo) filter (where p.tipo = 'desperdicio'), 0),
-        'cortesia', coalesce(sum(p.custo) filter (where p.tipo = 'cortesia'), 0)) order by s.rede_ordem, s.created_at)
-      from stores s left join prejuizos p on p.store_id = s.id and p.criado_em >= v_desde where s.org_id = p_org group by s.id), '[]'::jsonb),
+    'unidades', coalesce((select jsonb_agg(u order by u.ordem, u.criada) from (
+        select s.rede_ordem as ordem, s.created_at as criada, s.id as store_id, coalesce(s.unidade, s.nome) as unidade,
+          coalesce(sum(p.valor_venda), 0) as venda, coalesce(sum(p.custo), 0) as custo, count(p.id) as lancamentos,
+          coalesce(sum(p.custo) filter (where p.tipo = 'devolucao'), 0) as devolucao,
+          coalesce(sum(p.custo) filter (where p.tipo = 'desperdicio'), 0) as desperdicio,
+          coalesce(sum(p.custo) filter (where p.tipo = 'cortesia'), 0) as cortesia
+        from stores s left join prejuizos p on p.store_id = s.id and p.criado_em >= v_desde where s.org_id = p_org group by s.id) u), '[]'::jsonb),
     'recentes', coalesce((select jsonb_agg(jsonb_build_object('quando', p.criado_em, 'unidade', coalesce(s.unidade, s.nome), 'tipo', p.tipo, 'descricao', p.descricao,
         'qtd', p.qtd, 'venda', p.valor_venda, 'custo', p.custo, 'motivo', p.motivo, 'quem', p.lancado_por) order by p.criado_em desc)
       from (select * from prejuizos where store_id in (select id from stores where org_id = p_org) and criado_em >= v_desde order by criado_em desc limit 80) p
