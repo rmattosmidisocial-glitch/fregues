@@ -3,7 +3,7 @@ import { SUPA_URL, lerServidor, rpcServidor, erroServidor } from "../../_lib/bas
 
 const ANON = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
 const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY;
-const PAPEIS = ["gerente", "caixa", "cozinha", "garcom", "entregador"];
+const PAPEIS = ["gerente", "caixa", "cozinha", "garcom", "entregador", "analista"]; // analista: só da central da rede
 
 async function auth(caminho, metodo, corpo) {
   const r = await fetch(`${SUPA_URL}/auth/v1/admin/${caminho}`, {
