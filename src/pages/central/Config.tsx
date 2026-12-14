@@ -1,6 +1,7 @@
 // Link da bio da rede e Configurações da rede (marca, avisos e assinatura). Horários, pagamentos, entrega etc. ficam em cada unidade.
 import { useEffect, useState } from "react";
-import { ArrowDown, ArrowUp, Check, Copy, ExternalLink, ImagePlus, AtSign, MessageCircle } from "lucide-react";
+import QRCode from "qrcode";
+import { ArrowDown, ArrowUp, Check, Copy, Download, ExternalLink, ImagePlus, AtSign, MessageCircle, Printer } from "lucide-react";
 import { supabase, useDados } from "../../data/dados";
 import { DEMO_REDE, useRede, type ConfigRede as TConfig } from "../../data/rede";
 import { Assinatura } from "../painel/Configuracoes";
@@ -24,6 +25,17 @@ function useConfigRede() {
 
 const Msg = ({ m }: { m: { ok: boolean; t: string } | null }) => (m ? <p className={`mt-2 text-[14px] ${m.ok ? "text-manjericao" : "text-[#e8846f]"}`}>{m.t}</p> : null);
 
+/** Cartaz simples para imprimir: nome da rede, QR grande e o link escrito. */
+function imprimirQr(qr: string, nome: string, link: string) {
+  const w = window.open("", "_blank");
+  if (!w) return;
+  const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+  w.document.write(
+    `<!doctype html><html><head><meta charset="utf-8"><title>QR ${esc(nome)}</title><style>body{font-family:system-ui,sans-serif;text-align:center;padding:40px;color:#17110e}h1{font-size:42px;margin:0}p{font-size:20px}img{width:70vmin;max-width:520px}</style></head><body><h1>${esc(nome)}</h1><p>Aponte a câmera e faça o seu pedido na unidade mais perto</p><img src="${qr}" alt=""><p><b>${esc(link.replace(/^https?:\/\//, ""))}</b></p><script>window.onload=()=>setTimeout(()=>print(),300)</script></body></html>`,
+  );
+  w.document.close();
+}
+
 export function BioRede() {
   const d = useDados();
   const { dado, erro, dono, salvar } = useConfigRede();
@@ -33,6 +45,12 @@ export function BioRede() {
   const [ordem, setOrdem] = useState<TConfig["unidades"]>([]);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [copiado, setCopiado] = useState(false);
+  const [qr, setQr] = useState("");
+  const linkQr = dado?.rede_slug ? `${window.location.origin}/rede/${dado.rede_slug}` : "";
+  useEffect(() => {
+    if (!linkQr) return setQr("");
+    QRCode.toDataURL(linkQr, { margin: 2, width: 900, color: { dark: "#17110e", light: "#ffffff" } }).then(setQr);
+  }, [linkQr]);
   useEffect(() => {
     if (!dado) return;
     setSlug(dado.rede_slug ?? "");
@@ -94,6 +112,21 @@ export function BioRede() {
               </span>
             </label>
           </Caixa>
+          {qr && (
+            <Caixa titulo="QR code" sub="Para mesa, balcão, sacola, cardápio impresso e panfleto. O cliente lê e escolhe a unidade.">
+              <div className="mt-3 flex flex-wrap items-center gap-4">
+                <img src={qr} alt="QR code do link da rede" className="h-36 w-36 rounded-xl bg-white p-1" />
+                <div className="flex flex-col gap-2">
+                  <a href={qr} download={`qr-${dado.rede_slug}.png`} className="flex items-center gap-2 rounded-xl bg-papel px-4 py-2.5 text-[14px] font-bold text-carvao">
+                    <Download className="h-4 w-4" /> Baixar QR code
+                  </a>
+                  <button type="button" onClick={() => imprimirQr(qr, dado.nome, linkQr)} className="flex items-center gap-2 rounded-xl border border-linha px-4 py-2.5 text-[14px] font-semibold">
+                    <Printer className="h-4 w-4" /> Imprimir cartaz
+                  </button>
+                </div>
+              </div>
+            </Caixa>
+          )}
           <Caixa titulo="Botões" sub="Aparecem embaixo da lista de unidades.">
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <label className="block text-[14px] font-semibold">
