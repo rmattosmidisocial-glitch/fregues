@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
 import { ArrowRightLeft, Bell, BellRing, Cake, ChefHat, Clock, Minus, Pencil, Plus, Printer, QrCode, Receipt, Search, Star, Trash2, Users, X } from "lucide-react";
 import { brl, type Produto } from "../../data/mock";
+import { doCanal, opcoesDeVenda, type OpcaoVenda } from "../../lib/canal";
 import { SLUG, useDados } from "../../data/dados";
 import { totais, useSalao, type Comanda, type ItemComanda, type Mesa, type NovoItem, type Pagamento, type StatusItem } from "../../data/salao";
 import { Foto } from "../../components/Foto";
@@ -46,20 +47,23 @@ function QR({ texto, tamanho = 120 }: { texto: string; tamanho?: number }) {
 // ---------- adicionar itens ----------
 function Cardapio({ adicionar }: { adicionar: (itens: NovoItem[]) => void }) {
   const d = useDados();
-  const [catEscolhida, setCat] = useState(d.categorias[0] ?? "");
+  // o garçom lança do cardápio salão (o que é do salão ou dos dois, e serve hoje)
+  const CARD = useMemo(() => doCanal(d.cardapio, d.catCanal, "salao"), [d.cardapio, d.catCanal]);
+  const CATS = d.categorias.filter((c) => CARD.some((p) => p.cat === c));
+  const [catEscolhida, setCat] = useState(CATS[0] ?? "");
   // categoria ainda não carregada (ou removida): usa a primeira que existir
-  const cat = d.categorias.includes(catEscolhida) ? catEscolhida : (d.categorias[0] ?? "");
+  const cat = CATS.includes(catEscolhida) ? catEscolhida : (CATS[0] ?? "");
   const [busca, setBusca] = useState("");
-  const [carrinho, setCarrinho] = useState<Record<string, { p: Produto; qtd: number; obs: string }>>({});
-  const lista = d.cardapio.filter((p) => (busca ? p.nome.toLowerCase().includes(busca.toLowerCase()) : p.cat === cat));
+  const [carrinho, setCarrinho] = useState<Record<string, { o: OpcaoVenda; qtd: number; obs: string }>>({});
+  const lista = CARD.filter((p) => (busca ? p.nome.toLowerCase().includes(busca.toLowerCase()) : p.cat === cat)).flatMap((p) => opcoesDeVenda(p, "salao"));
   const qtdTotal = Object.values(carrinho).reduce((s, x) => s + x.qtd, 0);
-  const mais = (p: Produto, n: number) =>
+  const mais = (o: OpcaoVenda, n: number) =>
     setCarrinho((c) => {
-      const atual = c[p.id]?.qtd ?? 0;
+      const atual = c[o.chave]?.qtd ?? 0;
       const q = Math.max(0, atual + n);
       const novo = { ...c };
-      if (q === 0) delete novo[p.id];
-      else novo[p.id] = { p, qtd: q, obs: c[p.id]?.obs ?? "" };
+      if (q === 0) delete novo[o.chave];
+      else novo[o.chave] = { o, qtd: q, obs: c[o.chave]?.obs ?? "" };
       return novo;
     });
   return (
@@ -72,7 +76,7 @@ function Cardapio({ adicionar }: { adicionar: (itens: NovoItem[]) => void }) {
       {d.cardapio.length === 0 && <p className="mt-3 rounded-xl bg-grafite p-3 text-[14px] text-areia">O cardápio ainda não carregou ou está vazio. Feche e abra a mesa de novo; se continuar, avise o dono para cadastrar os produtos em Cardápio.</p>}
       {!busca && (
         <div className="scroll-thin mt-2 flex gap-1.5 overflow-x-auto pb-1">
-          {d.categorias.map((c) => (
+          {CATS.map((c) => (
             <button key={c} onClick={() => setCat(c)} aria-pressed={cat === c} className={`shrink-0 rounded-full px-3 py-1.5 text-[13px] font-semibold ${cat === c ? "bg-papel text-carvao" : "border border-linha text-areia"}`}>
               {c}
             </button>
@@ -80,26 +84,30 @@ function Cardapio({ adicionar }: { adicionar: (itens: NovoItem[]) => void }) {
         </div>
       )}
       <ul className="mt-2 grid gap-2 sm:grid-cols-2">
-        {lista.map((p) => {
-          const q = carrinho[p.id]?.qtd ?? 0;
+        {lista.map((o) => {
+          const p = o.p;
+          const q = carrinho[o.chave]?.qtd ?? 0;
           return (
-            <li key={p.id} className={`flex items-center gap-2.5 rounded-2xl border p-2 ${q ? "border-brasa" : "border-linha"} ${p.esgotado ? "opacity-50" : ""}`}>
+            <li key={o.chave} className={`flex items-center gap-2.5 rounded-2xl border p-2 ${q ? "border-brasa" : "border-linha"} ${p.esgotado ? "opacity-50" : ""}`}>
               <Foto nome={p.nome} arte={p.arte} url={p.foto} className="h-12 w-12 shrink-0 rounded-xl" />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[14px] font-semibold">{p.nome}</span>
-                <span className="tabular text-[13px] text-areia">{p.esgotado ? "Acabou hoje" : brl(p.promo ?? p.preco)}</span>
+                <span className="block truncate text-[14px] font-semibold">
+                  {p.nome}
+                  {o.rotulo && <span className="ml-1.5 rounded-md bg-papel px-1.5 py-0.5 text-[12px] font-bold text-carvao">{o.rotulo}</span>}
+                </span>
+                <span className="tabular text-[13px] text-areia">{p.esgotado ? "Acabou hoje" : brl(o.preco)}</span>
               </span>
               {!p.esgotado && (
                 <span className="flex items-center gap-1">
                   {q > 0 && (
                     <>
-                      <button onClick={() => mais(p, -1)} aria-label={`Tirar ${p.nome}`} className="grid h-8 w-8 place-items-center rounded-full bg-grafite">
+                      <button onClick={() => mais(o, -1)} aria-label={`Tirar ${o.nome}`} className="grid h-8 w-8 place-items-center rounded-full bg-grafite">
                         <Minus className="h-4 w-4" />
                       </button>
                       <span className="tabular w-5 text-center font-semibold">{q}</span>
                     </>
                   )}
-                  <button onClick={() => mais(p, 1)} aria-label={`Adicionar ${p.nome}`} className="grid h-8 w-8 place-items-center rounded-full bg-brasa text-carvao">
+                  <button onClick={() => mais(o, 1)} aria-label={`Adicionar ${o.nome}`} className="grid h-8 w-8 place-items-center rounded-full bg-brasa text-carvao">
                     <Plus className="h-4 w-4" />
                   </button>
                 </span>
@@ -110,16 +118,16 @@ function Cardapio({ adicionar }: { adicionar: (itens: NovoItem[]) => void }) {
       </ul>
       {qtdTotal > 0 && (
         <div className="sticky bottom-0 mt-3 space-y-2 rounded-2xl border border-linha bg-forno p-3">
-          {Object.values(carrinho).map(({ p, qtd, obs }) => (
-            <div key={p.id} className="flex items-center gap-2 text-[14px]">
+          {Object.values(carrinho).map(({ o, qtd, obs }) => (
+            <div key={o.chave} className="flex items-center gap-2 text-[14px]">
               <span className="tabular w-6 font-semibold">{qtd}x</span>
-              <span className="w-[38%] truncate">{p.nome}</span>
-              <input value={obs} onChange={(e) => setCarrinho((c) => ({ ...c, [p.id]: { ...c[p.id], obs: e.target.value } }))} placeholder="Observação (sem cebola…)" aria-label={`Observação de ${p.nome}`} className="min-w-0 flex-1 rounded-lg border border-linha bg-carvao px-2 py-1 text-[13px]" />
+              <span className="w-[38%] truncate">{o.nome}</span>
+              <input value={obs} onChange={(e) => setCarrinho((c) => ({ ...c, [o.chave]: { ...c[o.chave], obs: e.target.value } }))} placeholder="Observação (sem cebola…)" aria-label={`Observação de ${o.nome}`} className="min-w-0 flex-1 rounded-lg border border-linha bg-carvao px-2 py-1 text-[13px]" />
             </div>
           ))}
           <button
             onClick={() => {
-              adicionar(Object.values(carrinho).map(({ p, qtd, obs }) => ({ produto: p.id, nome: p.nome, preco: p.promo ?? p.preco, qtd, obs: obs || undefined })));
+              adicionar(Object.values(carrinho).map(({ o, qtd, obs }) => ({ produto: o.p.id, nome: o.nome, preco: o.preco, qtd, obs: obs || undefined, tamanho: o.tamanho })));
               setCarrinho({});
             }}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-brasa py-3 font-semibold text-carvao hover:bg-mostarda"

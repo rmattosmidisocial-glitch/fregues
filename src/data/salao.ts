@@ -27,7 +27,7 @@ export type ItemComanda = { id: string; tab_id: string; product_id: string | nul
 export type Chamado = { id: number; table_id: string; tipo: "garcom" | "conta"; criado_em: string };
 /** ref: id da cobrança na maquininha integrada (quando foi cobrado por ela). */
 export type Pagamento = { forma: "pix" | "cartao" | "dinheiro" | "maquininha"; valor: number; ref?: string };
-export type NovoItem = { produto: string; nome: string; preco: number; qtd: number; obs?: string };
+export type NovoItem = { produto: string; nome: string; preco: number; qtd: number; obs?: string; /** id da opção de tamanho (produtos com tamanhos) */ tamanho?: string };
 
 type Estado = { mesas: Mesa[]; comandas: Comanda[]; itens: ItemComanda[]; chamados: Chamado[]; fechadasHoje: { total: number; pessoas: number }[]; confirmar: boolean };
 
@@ -172,7 +172,7 @@ export function useSalao(nomeCanal = "salao") {
     },
     async lancar(tab: string, novos: NovoItem[]) {
       if (real) {
-        const r = await supabase!.rpc("lancar_itens", { p_comanda: tab, p_itens: novos.map((n) => ({ produto: n.produto, qtd: n.qtd, obs: n.obs ?? null })) });
+        const r = await supabase!.rpc("lancar_itens", { p_comanda: tab, p_itens: novos.map((n) => ({ produto: n.produto, qtd: n.qtd, obs: n.obs ?? null, tamanho: n.tamanho ?? null })) });
         await carregar();
         return err(r);
       }
@@ -329,7 +329,7 @@ export function useMesaPublica(numero: number) {
     erro,
     async pedir(itens: NovoItem[]): Promise<string | null> {
       if (supabase) {
-        const r = await supabase.rpc("mesa_pedir", { p_slug: SLUG, p_numero: numero, p_itens: itens.map((i) => ({ produto: i.produto, qtd: i.qtd, obs: i.obs ?? null })) });
+        const r = await supabase.rpc("mesa_pedir", { p_slug: SLUG, p_numero: numero, p_itens: itens.map((i) => ({ produto: i.produto, qtd: i.qtd, obs: i.obs ?? null, tamanho: i.tamanho ?? null })) });
         await carregar();
         return r.error ? r.error.message : null;
       }

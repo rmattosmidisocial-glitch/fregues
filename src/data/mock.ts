@@ -87,7 +87,9 @@ export function zonaDoBairro(b: string) {
 // ---------- Cardápio ----------
 export type Arte = "smash" | "duplo" | "frango" | "veg" | "batata" | "onion" | "refri" | "shake" | "brownie" | "combo" | "suco" | "sem";
 export type Complemento = { id?: string; nome: string; preco: number };
-export type Grupo = { nome: string; min: number; max: number; itens: Complemento[] };
+export type Grupo = { nome: string; min: number; max: number; itens: Complemento[]; /** grupo de tamanhos: o preço de cada tamanho é o preço do item */ tamanho?: boolean };
+/** Onde a categoria aparece: nos dois cardápios, só no salão ou só no delivery. */
+export type Canal = "todos" | "salao" | "delivery";
 export type Produto = {
   id: string;
   cat: string;
@@ -102,6 +104,10 @@ export type Produto = {
   grupos?: Grupo[];
   esgotado?: boolean;
   maisPedido?: boolean;
+  /** preço no delivery quando é diferente do salão */
+  precoDelivery?: number;
+  /** dias da semana em que aparece (0 = domingo … 6 = sábado); vazio = todos */
+  dias?: number[];
 };
 
 const adicionais: Grupo = {

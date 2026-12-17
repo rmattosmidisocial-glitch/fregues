@@ -20,16 +20,29 @@ const carregarGeo = () => (geoPromessa ??= import("../../components/GeoMap"));
 const PONTO_INICIAL: [number, number] = [-43.3125, -22.8296];
 import { Brasinha } from "../../components/Logo";
 import { buscarCep, localizar, type EnderecoCep } from "../../data/endereco";
+import { doCanal, grupoTamanho, precoNoCanal, textoTamanhos } from "../../lib/canal";
 
 type Item = { uid: number; p: Produto; qtd: number; escolhas: Record<string, string[]>; obs: string; unit: number };
 type Etapa = "sacola" | "entrega" | "pagamento" | "pix" | "acompanhar";
 
-const precoBase = (p: Produto) => p.promo ?? p.preco;
+// o link é o cardápio delivery: preço do delivery (quando a loja definiu) e, com tamanhos, o preço do tamanho escolhido
+const precoBase = (p: Produto) => precoNoCanal(p, "delivery");
 
 function calcUnit(p: Produto, esc: Record<string, string[]>) {
-  let t = precoBase(p);
+  let t = grupoTamanho(p) ? 0 : precoBase(p);
   for (const g of p.grupos ?? []) for (const n of esc[g.nome] ?? []) t += g.itens.find((i) => i.nome === n)?.preco ?? 0;
   return t;
+}
+
+function PrecoLista({ p }: { p: Produto }) {
+  if (grupoTamanho(p)) return <>{textoTamanhos(p, brl)}</>;
+  if (p.promo != null)
+    return (
+      <>
+        <span className="text-brasa-escura">{brl(p.promo)}</span> <s className="text-[13px] font-normal text-[#8f7b6c]">{brl(p.precoDelivery ?? p.preco)}</s>
+      </>
+    );
+  return <>{brl(precoBase(p))}</>;
 }
 
 function SheetProduto({ p, fechar, adicionar }: { p: Produto; fechar: () => void; adicionar: (i: Omit<Item, "uid">) => void }) {
@@ -71,12 +84,14 @@ function SheetProduto({ p, fechar, adicionar }: { p: Produto; fechar: () => void
         <div className="p-5">
           <h2 className="font-display text-[26px] font-extrabold leading-tight">{p.nome}</h2>
           <p className="mt-1 text-[15px] leading-relaxed text-[#5a4c41]">{p.desc}</p>
-          <p className="tabular mt-2 text-[18px] font-semibold text-brasa-escura">{brl(precoBase(p))}</p>
+          <p className="tabular mt-2 text-[18px] font-semibold text-brasa-escura">
+            <PrecoLista p={p} />
+          </p>
           {(p.grupos ?? []).map((g) => (
             <fieldset key={g.nome} className="mt-5">
               <legend className="flex w-full items-center justify-between rounded-xl bg-[#f3e8d8] px-3 py-2">
                 <span className="font-semibold">{g.nome}</span>
-                <span className="text-[12px] text-[#5a4c41]">{g.min > 0 ? "Obrigatório" : `Até ${g.max}`}</span>
+                <span className="text-[12px] text-[#5a4c41]">{g.tamanho ? "Escolha o tamanho" : g.min > 0 ? "Obrigatório" : `Até ${g.max}`}</span>
               </legend>
               <div className="divide-y divide-[#eadccb]">
                 {g.itens.map((i) => {
@@ -85,7 +100,7 @@ function SheetProduto({ p, fechar, adicionar }: { p: Produto; fechar: () => void
                     <label key={i.nome} className="flex cursor-pointer items-center justify-between gap-3 px-1 py-3">
                       <span>
                         <span className="block text-[15px]">{i.nome}</span>
-                        {i.preco > 0 && <span className="tabular text-[13px] text-[#5a4c41]">+ {brl(i.preco)}</span>}
+                        {g.tamanho ? <span className="tabular text-[13px] font-semibold text-[#5a4c41]">{brl(i.preco)}</span> : i.preco > 0 && <span className="tabular text-[13px] text-[#5a4c41]">+ {brl(i.preco)}</span>}
                       </span>
                       <input type={g.max === 1 ? "radio" : "checkbox"} name={g.nome} checked={on} onChange={() => toggle(g, i.nome)} className="h-5 w-5 accent-[#c2410c]" />
                     </label>
@@ -117,7 +132,12 @@ function SheetProduto({ p, fechar, adicionar }: { p: Produto; fechar: () => void
             </div>
             <button onClick={confirmar} className="flex flex-1 items-center justify-between rounded-full bg-carvao px-5 py-3.5 font-semibold text-papel hover:bg-brasa-escura">
               <span>Adicionar</span>
-              <span className="tabular">{brl(unit * qtd)}</span>
+              <span className="tabular">
+                {(() => {
+                  const gt = grupoTamanho(p);
+                  return gt && !esc[gt.nome]?.length ? "Escolha o tamanho" : brl(unit * qtd);
+                })()}
+              </span>
             </button>
           </div>
         </div>
@@ -189,7 +209,10 @@ const salvarPedido = (p: PedidoSalvo | null) => {
 
 export function Loja() {
   const d = useDados();
-  const { cardapio: CARDAPIO, loja: LOJA, zonas: ZONAS } = d;
+  const { loja: LOJA, zonas: ZONAS } = d;
+  // o link mostra o cardápio delivery: só o que é do delivery (ou dos dois) e serve hoje
+  const CARDAPIO = useMemo(() => doCanal(d.cardapio, d.catCanal, "delivery"), [d.cardapio, d.catCanal]);
+  const turno = d.loja.cardapios_duplos ? (d.loja.cardapio_nomes ?? ["Dia", "Noite"])[(d.loja.cardapio_ativo === 2 ? 2 : 1) - 1] : "";
   // Categoria sem produto não aparece para o cliente.
   const CATEGORIAS = d.categorias.filter((c) => CARDAPIO.some((p) => p.cat === c));
   const [cat, setCat] = useState("");
@@ -367,14 +390,14 @@ export function Loja() {
   const extra = LOJA.extra_min ?? 0;
   const tempo = modo === "entrega" && atende ? `${(entrega?.tempo_min ?? 0) + extra}–${(entrega?.tempo_max ?? 0) + extra} min` : `cerca de ${20 + extra} min`;
 
-  const ofertaUpsell = CARDAPIO.find((p) => p.nome === "Batata cheddar e bacon" && !p.esgotado);
+  const ofertaUpsell = CARDAPIO.find((p) => p.nome === "Batata cheddar e bacon" && !p.esgotado && !(p.grupos ?? []).some((g) => g.min > 0));
   const oDeSempreProd = CARDAPIO.find((p) => p.nome === "X-Bacon Duplo");
 
   // Pixel da Meta (só se a loja colou o ID do Pixel em Configurações)
   const pixelId = d.modo === "real" ? LOJA.meta_pixel_id : null;
   useEffect(() => iniciarPixel(pixelId), [pixelId]);
   useEffect(() => {
-    if (aberto) eventoMeta("ViewContent", { content_ids: [aberto.id], content_name: aberto.nome, content_type: "product", value: aberto.promo ?? aberto.preco });
+    if (aberto) eventoMeta("ViewContent", { content_ids: [aberto.id], content_name: aberto.nome, content_type: "product", value: precoBase(aberto) });
   }, [aberto]);
   const [checkoutContado, setCheckoutContado] = useState(false);
   useEffect(() => {
@@ -666,7 +689,8 @@ export function Loja() {
           </div>
         )}
 
-        <nav className="sticky top-0 z-20 mt-4 flex gap-2 overflow-x-auto bg-[#fffaf2]/95 px-4 py-3 backdrop-blur" aria-label="Categorias">
+        <p className="mx-4 mt-5 font-display text-[22px] font-extrabold">Cardápio delivery{turno ? <span className="text-[#8f7b6c]"> · {turno}</span> : null}</p>
+        <nav className="sticky top-0 z-20 mt-2 flex gap-2 overflow-x-auto bg-[#fffaf2]/95 px-4 py-3 backdrop-blur" aria-label="Categorias">
           {CATEGORIAS.map((c) => (
             <a
               key={c}
@@ -707,17 +731,7 @@ export function Loja() {
                           {p.maisPedido && <span className="ml-2 rounded-full bg-mostarda/40 px-2 py-0.5 text-[11px] font-bold text-[#7a4a00]">Mais pedido</span>}
                         </p>
                         <p className="mt-0.5 line-clamp-2 text-[14px] text-[#5a4c41]">{p.desc}</p>
-                        <p className="tabular mt-1.5 text-[15px] font-semibold">
-                          {p.esgotado ? (
-                            <span className="text-[#5a4c41]">Esgotado hoje</span>
-                          ) : p.promo ? (
-                            <>
-                              <span className="text-brasa-escura">{brl(p.promo)}</span> <s className="text-[13px] font-normal text-[#8f7b6c]">{brl(p.preco)}</s>
-                            </>
-                          ) : (
-                            brl(p.preco)
-                          )}
-                        </p>
+                        <p className="tabular mt-1.5 text-[15px] font-semibold">{p.esgotado ? <span className="text-[#5a4c41]">Esgotado hoje</span> : <PrecoLista p={p} />}</p>
                       </div>
                       <Foto nome={p.nome} arte={p.arte} url={p.foto} className="h-24 w-24 shrink-0 rounded-2xl shadow-[0_6px_16px_rgba(23,17,14,.12)]" />
                     </button>
@@ -796,8 +810,8 @@ export function Loja() {
                         <p className="text-[12px] text-[#5a4c41]">Combina com o seu pedido</p>
                         <p className="truncate font-semibold">{ofertaUpsell.nome}</p>
                       </div>
-                      <button onClick={() => adicionar({ p: ofertaUpsell, qtd: 1, escolhas: {}, obs: "", unit: ofertaUpsell.preco })} className="rounded-full bg-carvao px-3 py-2 text-[13px] font-semibold text-papel">
-                        + {brl(ofertaUpsell.preco)}
+                      <button onClick={() => adicionar({ p: ofertaUpsell, qtd: 1, escolhas: {}, obs: "", unit: precoBase(ofertaUpsell) })} className="rounded-full bg-carvao px-3 py-2 text-[13px] font-semibold text-papel">
+                        + {brl(precoBase(ofertaUpsell))}
                       </button>
                     </div>
                   )}

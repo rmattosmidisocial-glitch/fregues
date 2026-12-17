@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Camera, Copy, FolderCog, ImageUp, Moon, Plus, Search, Sun, Trash2, X } from "lucide-react";
-import { brl, type Grupo, type Produto } from "../../data/mock";
+import { brl, type Canal, type Grupo, type Produto } from "../../data/mock";
+import { DIAS_CURTOS, NOME_CANAL, grupoTamanho, textoDias, textoTamanhos } from "../../lib/canal";
 import { supabase, useDados, type ProdutoEdit } from "../../data/dados";
 import { Foto } from "../../components/Foto";
 import { useToast } from "../../components/ui";
@@ -28,8 +29,10 @@ export function Cardapio() {
   const noAr: 1 | 2 = d.loja.cardapio_ativo === 2 ? 2 : 1;
   const [vistoEscolhido, setVisto] = useState<1 | 2 | null>(null);
   const visto: 1 | 2 = duplo ? (vistoEscolhido ?? noAr) : 1;
-  const CATEGORIAS = duplo ? d.categoriasTodas.filter((c) => [0, visto].includes(d.catCardapio[c] ?? 1)) : d.categoriasTodas;
-  const itens = duplo ? d.cardapioTodo.filter((p) => CATEGORIAS.includes(p.cat)) : d.cardapioTodo;
+  const [canalVisto, setCanalVisto] = useState<"tudo" | "salao" | "delivery">("tudo");
+  const doTurno = duplo ? d.categoriasTodas.filter((c) => [0, visto].includes(d.catCardapio[c] ?? 1)) : d.categoriasTodas;
+  const CATEGORIAS = canalVisto === "tudo" ? doTurno : doTurno.filter((c) => [canalVisto, "todos"].includes(d.catCanal[c] ?? "todos"));
+  const itens = d.cardapioTodo.filter((p) => CATEGORIAS.includes(p.cat));
   const [busca, setBusca] = useState("");
   const [editando, setEditando] = useState<Produto | "novo" | null>(null);
   const [catNova, setCatNova] = useState<string | undefined>();
@@ -72,7 +75,7 @@ export function Cardapio() {
           <div>
             <h1 className="font-display text-[clamp(2rem,4vw,2.8rem)] font-extrabold tracking-[-0.015em]">Cardápio</h1>
             <p className="text-[15px] text-areia">
-              {itens.length} produtos em {CATEGORIAS.length} categorias{esgotados ? ` · ${esgotados} esgotado${esgotados > 1 ? "s" : ""}` : ""}. Vale para loja online, mesa (QR) e caixa.
+              {itens.length} produtos em {CATEGORIAS.length} categorias{esgotados ? ` · ${esgotados} esgotado${esgotados > 1 ? "s" : ""}` : ""}. Cada categoria pode ser do cardápio salão, do cardápio delivery ou dos dois.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -95,6 +98,23 @@ export function Cardapio() {
         </div>
 
         <DoisCardapios visto={visto} setVisto={setVisto} avisar={show} />
+
+        <div className="mt-5 flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-full border border-linha bg-forno p-1 text-[14px] font-semibold" role="tablist" aria-label="Qual cardápio">
+            {(
+              [
+                ["tudo", "Tudo"],
+                ["salao", "Cardápio salão"],
+                ["delivery", "Cardápio delivery"],
+              ] as const
+            ).map(([k, t]) => (
+              <button key={k} role="tab" aria-selected={canalVisto === k} onClick={() => setCanalVisto(k)} className={`rounded-full px-3.5 py-1.5 ${canalVisto === k ? "bg-papel text-carvao" : "text-areia hover:text-papel"}`}>
+                {t}
+              </button>
+            ))}
+          </div>
+          <p className="text-[13px] text-areia">{canalVisto === "salao" ? "O que o garçom lança e o cliente vê no QR da mesa." : canalVisto === "delivery" ? "O que o cliente vê no link para pedir em casa ou retirar." : "O caixa (balcão) vende tudo."}</p>
+        </div>
 
         {gestor && (
           <div className="mt-6 inline-flex rounded-full bg-grafite p-1 text-[14px] font-semibold" role="tablist" aria-label="Ver">
@@ -130,8 +150,9 @@ export function Cardapio() {
               return (
                 <section key={cat} className="mt-8">
                   <div className="flex items-center justify-between gap-3">
-                    <h2 className="font-display text-[22px] font-bold">
+                    <h2 className="flex flex-wrap items-center gap-2 font-display text-[22px] font-bold">
                       {cat} <span className="text-[15px] font-semibold text-fumo">{daCat.length}</span>
+                      <SeletorCanal cat={cat} avisar={show} />
                     </h2>
                     <button
                       onClick={() => {
@@ -167,14 +188,18 @@ export function Cardapio() {
                             <p className="line-clamp-2 text-[13px] text-areia">{p.desc || "Sem descrição"}</p>
                           </button>
                           <div className="mt-2 flex items-center justify-between">
-                            <span className="tabular text-[15px] font-semibold">
-                              {p.promo ? (
+                            <span className="tabular min-w-0 text-[15px] font-semibold">
+                              {grupoTamanho(p) ? (
+                                <span className="block truncate text-[13px]">{textoTamanhos(p, brl)}</span>
+                              ) : p.promo ? (
                                 <>
                                   {brl(p.promo)} <s className="text-[12px] text-fumo">{brl(p.preco)}</s>
                                 </>
                               ) : (
                                 brl(p.preco)
                               )}
+                              {p.precoDelivery != null && !grupoTamanho(p) && <span className="block text-[11px] font-semibold text-areia">Delivery {brl(p.precoDelivery)}</span>}
+                              {p.dias?.length ? <span className="block text-[11px] font-semibold text-mostarda">{textoDias(p.dias)}</span> : null}
                             </span>
                             <label className="flex cursor-pointer items-center gap-2 text-[12px] text-areia">
                               {p.esgotado ? "Esgotado" : "À venda"}
@@ -202,12 +227,35 @@ export function Cardapio() {
           </>
         )}
 
-        {editando && <EditorProduto produto={editando === "novo" ? undefined : editando} categoriaInicial={catNova} fechar={() => setEditando(null)} avisar={show} />}
+        {editando && <EditorProduto produto={editando === "novo" ? undefined : editando} categoriaInicial={catNova} canalNovo={canalVisto === "tudo" ? undefined : canalVisto} fechar={() => setEditando(null)} avisar={show} />}
         {gerirCats && <GerirCategorias fechar={() => setGerirCats(false)} avisar={show} />}
         {importar && <ColarLista fechar={() => setImportar(false)} avisar={show} />}
         <Toast />
       </div>
     </Visto.Provider>
+  );
+}
+
+/** Em qual cardápio a categoria aparece: salão, delivery ou os dois. */
+function SeletorCanal({ cat, avisar }: { cat: string; avisar: (t: string) => void }) {
+  const d = useDados();
+  const v = d.catCanal[cat] ?? "todos";
+  const cor = v === "delivery" ? "bg-[#e4f0fb] text-[#1d4f80]" : v === "salao" ? "bg-[#fcefd9] text-[#7a4600]" : "bg-grafite text-areia";
+  return (
+    <select
+      value={v}
+      onChange={async (e) => {
+        const n = e.target.value as Canal;
+        const r = await d.acoes.canalDaCategoria(cat, n);
+        avisar(r ?? (n === "todos" ? `${cat} aparece no salão e no delivery` : `${cat} agora é só do ${NOME_CANAL[n].toLowerCase()}`));
+      }}
+      aria-label={`Em qual cardápio ${cat} aparece`}
+      className={`rounded-full border-0 px-2.5 py-1 font-sans text-[12px] font-bold ${cor}`}
+    >
+      <option value="todos">Salão e delivery</option>
+      <option value="salao">Só cardápio salão</option>
+      <option value="delivery">Só cardápio delivery</option>
+    </select>
   );
 }
 
@@ -342,7 +390,7 @@ function Janela({ titulo, fechar, children, largura = 620 }: { titulo: string; f
 type GrupoForm = { nome: string; obrigatorio: boolean; max: string; itens: { nome: string; preco: string }[] };
 const grupoParaForm = (g: Grupo): GrupoForm => ({ nome: g.nome, obrigatorio: g.min > 0, max: String(g.max), itens: g.itens.map((o) => ({ nome: o.nome, preco: o.preco ? precoTxt(o.preco) : "" })) });
 
-function EditorProduto({ produto, categoriaInicial, fechar, avisar }: { produto?: Produto; categoriaInicial?: string; fechar: () => void; avisar: (t: string) => void }) {
+function EditorProduto({ produto, categoriaInicial, canalNovo, fechar, avisar }: { produto?: Produto; categoriaInicial?: string; canalNovo?: "salao" | "delivery"; fechar: () => void; avisar: (t: string) => void }) {
   const d = useDados();
   const { duplo, visto } = useContext(Visto);
   const cats = duplo ? d.categoriasTodas.filter((c) => [0, visto].includes(d.catCardapio[c] ?? 1)) : d.categoriasTodas;
@@ -357,14 +405,19 @@ function EditorProduto({ produto, categoriaInicial, fechar, avisar }: { produto?
   const [foto, setFoto] = useState(produto?.foto);
   const [maisPedido, setMaisPedido] = useState(produto?.maisPedido ?? false);
   const [aVenda, setAVenda] = useState(!(produto?.esgotado ?? false));
-  const [grupos, setGrupos] = useState<GrupoForm[]>((produto?.grupos ?? []).map(grupoParaForm));
+  const [grupos, setGrupos] = useState<GrupoForm[]>((produto?.grupos ?? []).filter((g) => !g.tamanho).map(grupoParaForm));
+  const tamIni = produto ? grupoTamanho(produto) : undefined;
+  const [tamanhos, setTamanhos] = useState<{ nome: string; preco: string }[] | null>(tamIni ? tamIni.itens.map((o) => ({ nome: o.nome, preco: precoTxt(o.preco) })) : null);
+  const [temDelivery, setTemDelivery] = useState(produto?.precoDelivery != null);
+  const [precoDeliv, setPrecoDeliv] = useState(precoTxt(produto?.precoDelivery));
+  const [dias, setDias] = useState<number[]>(produto?.dias ?? []);
   const [salvando, setSalvando] = useState(false);
   const [enviandoFoto, setEnviandoFoto] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [confirmarExcluir, setConfirmarExcluir] = useState(false);
   const arquivo = useRef<HTMLInputElement>(null);
 
-  const comGrupos = useMemo(() => d.cardapioTodo.filter((p) => p.id !== produto?.id && (p.grupos?.length ?? 0) > 0), [d.cardapioTodo, produto?.id]);
+  const comGrupos = useMemo(() => d.cardapioTodo.filter((p) => p.id !== produto?.id && (p.grupos ?? []).some((g) => !g.tamanho)), [d.cardapioTodo, produto?.id]);
 
   const mudarGrupo = (i: number, g: Partial<GrupoForm>) => setGrupos((l) => l.map((x, j) => (j === i ? { ...x, ...g } : x)));
   const mudarItem = (gi: number, ii: number, it: Partial<{ nome: string; preco: string }>) => setGrupos((l) => l.map((x, j) => (j === gi ? { ...x, itens: x.itens.map((o, k) => (k === ii ? { ...o, ...it } : o)) } : x)));
@@ -382,12 +435,17 @@ function EditorProduto({ produto, categoriaInicial, fechar, avisar }: { produto?
   async function salvar() {
     setErro(null);
     const categoria = criandoCat ? catNovaTxt.trim() : cat;
-    const pr = lerPreco(preco);
-    const pp = temPromo ? lerPreco(promo) : undefined;
+    const tams = tamanhos ? tamanhos.filter((t) => t.nome.trim()).map((t) => ({ nome: t.nome.trim(), preco: lerPreco(t.preco) })) : null;
+    const pr = tams ? Math.min(...tams.map((t) => t.preco)) : lerPreco(preco);
+    const pp = temPromo && !tams ? lerPreco(promo) : undefined;
+    const pd = temDelivery && !tams ? lerPreco(precoDeliv) : undefined;
     if (nome.trim().length < 2) return setErro("Dê um nome ao produto.");
     if (!categoria) return setErro("Escolha ou crie uma categoria.");
-    if (!Number.isFinite(pr)) return setErro("Informe o preço, por exemplo 29,90.");
-    if (temPromo && !Number.isFinite(pp)) return setErro("Informe o preço promocional ou desligue a promoção.");
+    if (tams && tams.length === 0) return setErro("Coloque pelo menos um tamanho, ou desligue os tamanhos.");
+    if (tams && tams.some((t) => !(t.preco > 0))) return setErro("Coloque o preço de cada tamanho, por exemplo 18,00.");
+    if (!tams && !Number.isFinite(pr)) return setErro("Informe o preço, por exemplo 29,90.");
+    if (temPromo && !tams && !Number.isFinite(pp)) return setErro("Informe o preço promocional ou desligue a promoção.");
+    if (temDelivery && !tams && !Number.isFinite(pd)) return setErro("Informe o preço do delivery ou desligue essa opção.");
     for (const g of grupos) {
       if (!g.nome.trim() && g.itens.some((o) => o.nome.trim())) return setErro("Dê um nome a cada grupo de complementos (ex.: Adicionais).");
       if (g.nome.trim() && !g.itens.some((o) => o.nome.trim())) return setErro(`Coloque pelo menos uma opção em “${g.nome}”.`);
@@ -402,16 +460,22 @@ function EditorProduto({ produto, categoriaInicial, fechar, avisar }: { produto?
       foto,
       maisPedido,
       esgotado: !aVenda,
-      grupos: grupos.map((g) => {
-        const itens = g.itens.filter((o) => o.nome.trim()).map((o) => ({ nome: o.nome, preco: Number.isFinite(lerPreco(o.preco)) ? lerPreco(o.preco) : 0 }));
-        const max = Math.max(1, Math.min(Number(g.max) || 1, itens.length || 1));
-        return { nome: g.nome, min: g.obrigatorio ? 1 : 0, max, itens };
-      }),
+      precoDelivery: pd,
+      dias,
+      grupos: [
+        ...(tams ? [{ nome: "Tamanho", min: 1, max: 1, tamanho: true, itens: tams }] : []),
+        ...grupos.map((g) => {
+          const itens = g.itens.filter((o) => o.nome.trim()).map((o) => ({ nome: o.nome, preco: Number.isFinite(lerPreco(o.preco)) ? lerPreco(o.preco) : 0 }));
+          const max = Math.max(1, Math.min(Number(g.max) || 1, itens.length || 1));
+          return { nome: g.nome, min: g.obrigatorio ? 1 : 0, max, itens };
+        }),
+      ],
     };
     setSalvando(true);
     const nova = !d.categoriasTodas.some((c) => c.toLowerCase() === categoria.toLowerCase());
     const e = await d.acoes.salvarProduto(p);
     if (!e && nova && duplo) await d.acoes.cardapioDaCategoria(categoria, visto);
+    if (!e && nova && canalNovo) await d.acoes.canalDaCategoria(categoria, canalNovo);
     setSalvando(false);
     if (e) return setErro(e);
     avisar(produto ? `${nome.trim()} atualizado` : `${nome.trim()} adicionado ao cardápio`);
@@ -493,19 +557,93 @@ function EditorProduto({ produto, categoriaInicial, fechar, avisar }: { produto?
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className={rotulo} htmlFor="p-preco">
-              Preço (R$)
-            </label>
-            <input id="p-preco" inputMode="decimal" value={preco} onChange={(e) => setPreco(e.target.value)} placeholder="29,90" className={`${campo} tabular`} />
+        <div className="rounded-2xl bg-grafite p-3">
+          <label className="flex items-center justify-between gap-3 text-[14px] font-semibold">
+            <span>
+              Tem tamanhos
+              <span className="block text-[12px] font-normal text-areia">Ex.: quentinha M e G, pizza P, M e G, açaí 300 e 500 ml. Cada tamanho tem o seu preço.</span>
+            </span>
+            <input
+              type="checkbox"
+              checked={!!tamanhos}
+              onChange={(e) =>
+                setTamanhos(
+                  e.target.checked
+                    ? [
+                        { nome: "M", preco: precoTxt(lerPreco(preco)) || "" },
+                        { nome: "G", preco: "" },
+                      ]
+                    : null,
+                )
+              }
+              className="h-5 w-5 shrink-0 accent-[#e8541e]"
+            />
+          </label>
+          {tamanhos && (
+            <div className="mt-3 space-y-2">
+              {tamanhos.map((t, i) => (
+                <div key={i} className="flex gap-2">
+                  <input aria-label="Nome do tamanho" value={t.nome} onChange={(e) => setTamanhos(tamanhos.map((x, j) => (j === i ? { ...x, nome: e.target.value } : x)))} placeholder="Ex.: G" className="min-w-0 flex-1 rounded-xl border border-linha bg-carvao px-3 py-2 text-[15px] outline-none focus:border-brasa" />
+                  <input
+                    aria-label={`Preço do tamanho ${t.nome}`}
+                    inputMode="decimal"
+                    value={t.preco}
+                    onChange={(e) => setTamanhos(tamanhos.map((x, j) => (j === i ? { ...x, preco: e.target.value } : x)))}
+                    placeholder="R$ 0,00"
+                    className="tabular w-28 shrink-0 rounded-xl border border-linha bg-carvao px-3 py-2 text-[15px] outline-none focus:border-brasa"
+                  />
+                  <button onClick={() => setTamanhos(tamanhos.filter((_, j) => j !== i))} aria-label={`Remover tamanho ${t.nome}`} className="shrink-0 rounded-xl p-2 text-areia hover:bg-forno">
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
+              <button onClick={() => setTamanhos([...tamanhos, { nome: "", preco: "" }])} className="flex items-center gap-1 text-[13px] font-semibold text-brasa">
+                <Plus className="h-4 w-4" /> Tamanho
+              </button>
+              <p className="text-[12px] text-areia">Só tem um tamanho? Deixe só ele (ex.: Picanha só no G).</p>
+            </div>
+          )}
+        </div>
+
+        {!tamanhos && (
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={rotulo} htmlFor="p-preco">
+                Preço (R$)
+              </label>
+              <input id="p-preco" inputMode="decimal" value={preco} onChange={(e) => setPreco(e.target.value)} placeholder="29,90" className={`${campo} tabular`} />
+            </div>
+            <div>
+              <label className="mb-1 flex items-center gap-2 text-[13px] font-semibold text-areia">
+                <input type="checkbox" checked={temPromo} onChange={(e) => setTemPromo(e.target.checked)} className="accent-[#e8541e]" /> Preço promocional
+              </label>
+              <input aria-label="Preço promocional" inputMode="decimal" disabled={!temPromo} value={promo} onChange={(e) => setPromo(e.target.value)} placeholder="24,90" className={`${campo} tabular disabled:opacity-40`} />
+            </div>
+            <div className="col-span-2">
+              <label className="mb-1 flex items-center gap-2 text-[13px] font-semibold text-areia">
+                <input type="checkbox" checked={temDelivery} onChange={(e) => setTemDelivery(e.target.checked)} className="accent-[#e8541e]" /> Preço diferente no cardápio delivery
+              </label>
+              {temDelivery && <input aria-label="Preço no cardápio delivery" inputMode="decimal" value={precoDeliv} onChange={(e) => setPrecoDeliv(e.target.value)} placeholder="Ex.: 32,90" className={`${campo} tabular`} />}
+            </div>
           </div>
-          <div>
-            <label className="mb-1 flex items-center gap-2 text-[13px] font-semibold text-areia">
-              <input type="checkbox" checked={temPromo} onChange={(e) => setTemPromo(e.target.checked)} className="accent-[#e8541e]" /> Preço promocional
-            </label>
-            <input aria-label="Preço promocional" inputMode="decimal" disabled={!temPromo} value={promo} onChange={(e) => setPromo(e.target.value)} placeholder="24,90" className={`${campo} tabular disabled:opacity-40`} />
+        )}
+
+        <div>
+          <p className={rotulo}>Dias em que aparece</p>
+          <div className="flex flex-wrap gap-1.5">
+            <button onClick={() => setDias([])} aria-pressed={dias.length === 0} className={`rounded-full px-3 py-1.5 text-[13px] font-semibold ${dias.length === 0 ? "bg-papel text-carvao" : "bg-grafite text-areia"}`}>
+              Todos os dias
+            </button>
+            {DIAS_CURTOS.map((n, i) => {
+              const on = dias.includes(i);
+              return (
+                <button key={n} onClick={() => setDias(on ? dias.filter((x) => x !== i) : [...dias, i].sort())} aria-pressed={on} className={`rounded-full px-3 py-1.5 text-[13px] font-semibold ${on ? "bg-brasa text-carvao" : "bg-grafite text-areia"}`}>
+                  {n}
+                </button>
+              );
+            })}
           </div>
+          <p className="mt-1 text-[12px] text-fumo">Para o prato do dia: marque só o dia dele. Nos outros dias ele some do cardápio.</p>
         </div>
 
         <div className="grid gap-2 sm:grid-cols-2">
@@ -523,7 +661,7 @@ function EditorProduto({ produto, categoriaInicial, fechar, avisar }: { produto?
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="font-display text-[18px] font-bold">Complementos</p>
-              <p className="text-[13px] text-areia">Adicionais, ponto da carne, tamanho, borda, sabor… O cliente escolhe ao pedir.</p>
+              <p className="text-[13px] text-areia">Adicionais, acompanhamento, ponto da carne, borda, sabor… O cliente escolhe ao pedir.</p>
             </div>
             {comGrupos.length > 0 && (
               <label className="flex items-center gap-2 text-[13px] font-semibold text-areia">
@@ -534,7 +672,7 @@ function EditorProduto({ produto, categoriaInicial, fechar, avisar }: { produto?
                   onChange={(e) => {
                     const p = comGrupos.find((x) => x.id === e.target.value);
                     if (p) {
-                      setGrupos((l) => [...l, ...(p.grupos ?? []).map(grupoParaForm)]);
+                      setGrupos((l) => [...l, ...(p.grupos ?? []).filter((g) => !g.tamanho).map(grupoParaForm)]);
                       avisar(`Complementos de ${p.nome} copiados`);
                     }
                   }}
@@ -644,7 +782,7 @@ function GerirCategorias({ fechar, avisar }: { fechar: () => void; avisar: (t: s
       <div className="flex-1 space-y-2 overflow-y-auto px-6 py-5">
         <p className="text-[14px] text-areia">A ordem aqui é a ordem que o cliente vê na loja. Toque no nome para renomear.</p>
         {d.categoriasTodas.map((c, i) => (
-          <div key={c} className="flex items-center gap-2 rounded-xl bg-grafite px-3 py-2">
+          <div key={c} className="flex flex-wrap items-center gap-2 rounded-xl bg-grafite px-3 py-2">
             <input
               aria-label={`Nome da categoria ${c}`}
               defaultValue={c}
@@ -660,6 +798,7 @@ function GerirCategorias({ fechar, avisar }: { fechar: () => void; avisar: (t: s
               className="min-w-0 flex-1 bg-transparent py-1 text-[15px] font-semibold outline-none focus:underline"
             />
             <span className="text-[12px] text-fumo">{contagem(c)} itens</span>
+            <SeletorCanal cat={c} avisar={avisar} />
             {duplo && (
               <select
                 value={d.catCardapio[c] ?? 1}

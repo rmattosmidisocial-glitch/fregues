@@ -1,3 +1,4 @@
+import { grupoTamanho, precoNoCanal } from "../lib/canal";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { guardarOrigem, rastreioDoPedido, temOrigem } from "../lib/meta";
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
@@ -224,6 +225,8 @@ export type ProdutoEdit = {
   maisPedido: boolean;
   esgotado: boolean;
   grupos: M.Grupo[];
+  precoDelivery?: number;
+  dias?: number[];
 };
 
 /** Reduz a foto no próprio aparelho (lado maior 900px, WebP) antes de enviar. */
@@ -289,6 +292,8 @@ type Dados = {
   categoriasTodas: string[];
   /** a qual cardápio cada categoria pertence: 1, 2 ou 0 (os dois) */
   catCardapio: Record<string, 0 | 1 | 2>;
+  /** onde cada categoria aparece: os dois cardápios, só salão ou só delivery */
+  catCanal: Record<string, M.Canal>;
   fregueses: Freguês[];
   pedidos: Pedido[];
   pulso: Pulso;
@@ -396,6 +401,7 @@ type Dados = {
     criarCategoria: (nome: string, cardapio?: 0 | 1 | 2) => Promise<string | null>;
     /** passa a categoria para o cardápio 1, 2 ou os dois (0) */
     cardapioDaCategoria: (nome: string, cardapio: 0 | 1 | 2) => Promise<string | null>;
+    canalDaCategoria: (nome: string, canal: M.Canal) => Promise<string | null>;
     excluirProduto: (id: string) => Promise<string | null>;
     enviarFoto: (arquivo: File) => Promise<{ url?: string; erro?: string }>;
     renomearCategoria: (antigo: string, novo: string) => Promise<string | null>;
@@ -557,6 +563,7 @@ export function DadosProvider({ children }: { children: React.ReactNode }) {
   const [cardapio, setCardapio] = useState<Produto[]>(REAL ? [] : M.CARDAPIO);
   const [categorias, setCategorias] = useState<string[]>(REAL ? [] : M.CATEGORIAS);
   const [catCardapio, setCatCardapio] = useState<Record<string, 0 | 1 | 2>>({});
+  const [catCanal, setCatCanal] = useState<Record<string, M.Canal>>({});
   const [fregueses, setFregueses] = useState<Freguês[]>(REAL ? [] : M.FREGUESES);
   const [pedidos, setPedidos] = useState<Pedido[]>(REAL ? [] : M.PEDIDOS);
   const [pulso, setPulso] = useState<Pulso>(REAL ? PULSO_VAZIO : pulsoDemo);
@@ -598,8 +605,8 @@ export function DadosProvider({ children }: { children: React.ReactNode }) {
       supabase.from("delivery_zones").select("*").eq("store_id", s.id).order("ordem"),
       supabase.from("zone_bairros").select("zone_id, bairro_id, taxa, cor").eq("store_id", s.id),
       supabase.from("zone_municipios").select("zone_id, municipio_cod").eq("store_id", s.id),
-      supabase.from("categories").select("id,nome,ordem,cardapio").eq("store_id", s.id).order("ordem"),
-      supabase.from("products").select("id,nome,descricao,preco,preco_promo,foto_url,arte,tags,esgotado,mais_pedido,ordem,categories(nome),option_groups(id,nome,min,max,ordem,options(id,nome,preco,ordem))").eq("store_id", s.id).order("ordem"),
+      supabase.from("categories").select("id,nome,ordem,cardapio,canal").eq("store_id", s.id).order("ordem"),
+      supabase.from("products").select("id,nome,descricao,preco,preco_promo,preco_delivery,dias,foto_url,arte,tags,esgotado,mais_pedido,ordem,categories(nome),option_groups(id,nome,min,max,ordem,tamanho,options(id,nome,preco,ordem))").eq("store_id", s.id).order("ordem"),
     ]);
     setZonas(
       (zs ?? []).map((z) => ({
@@ -619,6 +626,7 @@ export function DadosProvider({ children }: { children: React.ReactNode }) {
     );
     setCategorias((cats ?? []).map((c) => c.nome));
     setCatCardapio(Object.fromEntries((cats ?? []).map((c) => [c.nome, (c.cardapio === 2 ? 2 : c.cardapio === 0 ? 0 : 1) as 0 | 1 | 2])));
+    setCatCanal(Object.fromEntries((cats ?? []).map((c) => [c.nome, (c.canal === "salao" || c.canal === "delivery" ? c.canal : "todos") as M.Canal])));
     setCardapio(
       (prods ?? []).map((p) => ({
         id: p.id,
@@ -632,9 +640,11 @@ export function DadosProvider({ children }: { children: React.ReactNode }) {
         tags: p.tags,
         esgotado: p.esgotado,
         maisPedido: p.mais_pedido,
-        grupos: ((p.option_groups as unknown as { id: string; nome: string; min: number; max: number; ordem: number; options: { id: string; nome: string; preco: number; ordem: number }[] }[]) ?? [])
+        precoDelivery: p.preco_delivery != null ? Number(p.preco_delivery) : undefined,
+        dias: p.dias?.length ? (p.dias as number[]) : undefined,
+        grupos: ((p.option_groups as unknown as { id: string; nome: string; min: number; max: number; ordem: number; tamanho: boolean; options: { id: string; nome: string; preco: number; ordem: number }[] }[]) ?? [])
           .sort((a, b) => a.ordem - b.ordem)
-          .map((g) => ({ nome: g.nome, min: g.min, max: g.max, itens: g.options.sort((a, b) => a.ordem - b.ordem).map((o) => ({ id: o.id, nome: o.nome, preco: Number(o.preco) })) })),
+          .map((g) => ({ nome: g.nome, min: g.min, max: g.max, tamanho: !!g.tamanho || undefined, itens: g.options.sort((a, b) => a.ordem - b.ordem).map((o) => ({ id: o.id, nome: o.nome, preco: Number(o.preco) })) })),
       })),
     );
   }, []);
@@ -1162,18 +1172,32 @@ export function DadosProvider({ children }: { children: React.ReactNode }) {
         const { error } = await supabase.from("categories").update({ cardapio: qual }).eq("store_id", loja.id).eq("nome", nome);
         return error ? error.message : null;
       },
+      async canalDaCategoria(nome, canal) {
+        setCatCanal((m) => ({ ...m, [nome]: canal }));
+        if (!supabase || !loja.id) return null;
+        const { error } = await supabase.from("categories").update({ canal }).eq("store_id", loja.id).eq("nome", nome);
+        return error ? error.message : null;
+      },
       async salvarProduto(p, opcoes) {
         const nome = p.nome.trim();
         const cat = p.categoria.trim();
         if (nome.length < 2) return "Dê um nome ao produto";
         if (!cat) return "Escolha uma categoria";
+        const grupos = p.grupos.filter((g) => g.nome.trim()).map((g) => ({ ...g, nome: g.nome.trim(), itens: g.itens.filter((o) => o.nome.trim()) }));
+        const tam = grupos.find((g) => g.tamanho);
+        if (tam) {
+          if (!tam.itens.length) return "Coloque o nome e o preço de cada tamanho";
+          if (tam.itens.some((o) => !(o.preco > 0))) return "Coloque o preço de cada tamanho";
+          p = { ...p, preco: Math.min(...tam.itens.map((o) => o.preco)), promo: undefined, precoDelivery: undefined };
+        }
         if (!(p.preco >= 0)) return "Preço inválido";
         if (p.promo != null && p.promo >= p.preco) return "O preço promocional precisa ser menor que o preço normal";
-        const grupos = p.grupos.filter((g) => g.nome.trim()).map((g) => ({ ...g, nome: g.nome.trim(), itens: g.itens.filter((o) => o.nome.trim()) }));
+        if (p.precoDelivery != null && !(p.precoDelivery >= 0)) return "Preço do delivery inválido";
+        const dias = p.dias && p.dias.length > 0 && p.dias.length < 7 ? [...p.dias].sort() : undefined;
         if (!supabase) {
           setCategorias((cs) => (cs.some((c) => c.toLowerCase() === cat.toLowerCase()) ? cs : [...cs, cat]));
           const catFinal = categorias.find((c) => c.toLowerCase() === cat.toLowerCase()) ?? cat;
-          const base = { cat: catFinal, nome, desc: p.descricao.trim(), preco: p.preco, promo: p.promo, foto: p.foto, esgotado: p.esgotado, maisPedido: p.maisPedido, grupos };
+          const base = { cat: catFinal, nome, desc: p.descricao.trim(), preco: p.preco, promo: p.promo, foto: p.foto, esgotado: p.esgotado, maisPedido: p.maisPedido, grupos, precoDelivery: p.precoDelivery !== p.preco ? p.precoDelivery : undefined, dias };
           setCardapio((l) => (p.id ? l.map((x) => (x.id === p.id ? { ...x, ...base } : x)) : [...l, { id: "n" + Date.now() + Math.random().toString(36).slice(2, 6), arte: "sem", ...base }]));
           return null;
         }
@@ -1187,10 +1211,12 @@ export function DadosProvider({ children }: { children: React.ReactNode }) {
             descricao: p.descricao,
             preco: p.preco,
             preco_promo: p.promo ?? "",
+            preco_delivery: p.precoDelivery ?? "",
+            dias: dias ?? [],
             foto_url: p.foto ?? "",
             mais_pedido: p.maisPedido,
             esgotado: p.esgotado,
-            grupos: grupos.map((g) => ({ nome: g.nome, min: g.min, max: g.max, itens: g.itens.map((o) => ({ nome: o.nome, preco: o.preco })) })),
+            grupos: grupos.map((g) => ({ nome: g.nome, min: g.min, max: g.max, tamanho: !!g.tamanho, itens: g.itens.map((o) => ({ nome: o.nome, preco: o.preco })) })),
           },
         });
         if (error) return error.message;
@@ -1227,6 +1253,10 @@ export function DadosProvider({ children }: { children: React.ReactNode }) {
         if (n !== antigo && categorias.some((c) => c.toLowerCase() === n.toLowerCase())) return "Já existe uma categoria com esse nome";
         setCategorias((cs) => cs.map((c) => (c === antigo ? n : c)));
         setCatCardapio((m) => {
+          const { [antigo]: q, ...resto } = m;
+          return q ? { ...resto, [n]: q } : resto;
+        });
+        setCatCanal((m) => {
           const { [antigo]: q, ...resto } = m;
           return q ? { ...resto, [n]: q } : resto;
         });
@@ -1375,7 +1405,7 @@ export function DadosProvider({ children }: { children: React.ReactNode }) {
         for (const i of p.itens) {
           const prod = cardapio.find((x) => x.id === i.product_id)!;
           const extras = (prod.grupos ?? []).flatMap((g) => g.itens).filter((o) => i.escolhas.includes(o.id ?? o.nome));
-          sub += ((prod.promo ?? prod.preco) + extras.reduce((s, o) => s + o.preco, 0)) * i.qtd;
+          sub += ((grupoTamanho(prod) ? 0 : precoNoCanal(prod, "delivery")) + extras.reduce((s, o) => s + o.preco, 0)) * i.qtd;
         }
         const num = 1048 + Math.floor(Math.random() * 20);
         return { id: "demo-" + num, numero: num, total: sub, desconto: 0, taxa: 0, tempo_min: 25, tempo_max: 35 };
@@ -1519,6 +1549,30 @@ export function DadosProvider({ children }: { children: React.ReactNode }) {
   const ativo: 1 | 2 = lojaAgora.cardapio_ativo === 2 ? 2 : 1;
   const categoriasVis = useMemo(() => (duplo ? categorias.filter((c) => [0, ativo].includes(catCardapio[c] ?? 1)) : categorias), [duplo, ativo, categorias, catCardapio]);
   const cardapioVis = useMemo(() => (duplo ? cardapio.filter((p) => categoriasVis.includes(p.cat)) : cardapio), [duplo, cardapio, categoriasVis]);
-  const valor: Dados = { modo: MODO, carregando, erro, sessao, semAcesso, papel, lojas, central, plano, loja: lojaAgora, zonas, cardapio: cardapioVis, categorias: categoriasVis, cardapioTodo: cardapio, categoriasTodas: categorias, catCardapio, fregueses, pedidos: pedidosComPrevisao, pulso, semana, demanda, acoes };
+  const valor: Dados = {
+    modo: MODO,
+    carregando,
+    erro,
+    sessao,
+    semAcesso,
+    papel,
+    lojas,
+    central,
+    plano,
+    loja: lojaAgora,
+    zonas,
+    cardapio: cardapioVis,
+    categorias: categoriasVis,
+    cardapioTodo: cardapio,
+    categoriasTodas: categorias,
+    catCardapio,
+    catCanal,
+    fregueses,
+    pedidos: pedidosComPrevisao,
+    pulso,
+    semana,
+    demanda,
+    acoes,
+  };
   return <Ctx.Provider value={valor}>{children}</Ctx.Provider>;
 }

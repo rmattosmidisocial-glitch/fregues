@@ -1,3 +1,4 @@
+import { doCanal } from "../../lib/canal";
 import { useEffect, useRef, useState } from "react";
 import { Bot, MessageCircle, Send, X } from "lucide-react";
 import { crescer, useCrescer } from "../../data/crescer";
@@ -42,7 +43,7 @@ export function ChatLoja({ subir, pedido, cancelar }: { subir: boolean; pedido?:
 
   function enviar(t = texto) {
     if (!t.trim()) return;
-    if (supabase) falarNaLojaReal(t.trim(), { zonas, cardapio: d.cardapio, loja: { nome: d.loja.nome, bairro: d.loja.bairro, horario: d.loja.horario, aberto: d.loja.aberto } });
+    if (supabase) falarNaLojaReal(t.trim(), { zonas, cardapio: doCanal(d.cardapio, d.catCanal, "delivery"), loja: { nome: d.loja.nome, bairro: d.loja.bairro, horario: d.loja.horario, aberto: d.loja.aberto } });
     else crescer.falarNaLoja(t.trim(), zonas);
     setTexto("");
   }

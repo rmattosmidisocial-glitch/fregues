@@ -8,7 +8,7 @@ export type Resumo = { vendas: number; total: number; por_forma: Partial<Record<
 export type Sessao = { id: string; status: "aberto" | "fechado"; operador: string; valor_inicial: number; aberto_em: string; fechado_em: string | null; dinheiro_contado: number | null; resumo: Resumo | null; observacao?: string | null };
 export type Movimento = { id: string; tipo: "retirada" | "reforco"; valor: number; motivo: string | null; criado_em: string };
 export type VendaDemo = { quando: string; canal: "Balcão" | "Salão" | "Delivery"; total: number; pagamentos: Pagamento[]; descricao: string };
-export type ItemVenda = { produto: string; nome: string; preco: number; qtd: number; obs?: string };
+export type ItemVenda = { produto: string; nome: string; preco: number; qtd: number; obs?: string; tamanho?: string };
 
 const minAtras = (m: number) => new Date(Date.now() - m * 60000).toISOString();
 const hojeAs = (h: number, m: number) => {
@@ -213,7 +213,16 @@ export function useCaixa() {
     },
     async vender(itens: ItemVenda[], pagamentos: Pagamento[], telefone: string, nome: string, desconto: number, servico = 0, couvert = 0): Promise<{ erro?: string; numero?: number; total?: number; troco?: number }> {
       if (real) {
-        const r = await supabase!.rpc("venda_balcao", { p_store: d.loja.id, p_itens: itens.map((i) => ({ produto: i.produto, qtd: i.qtd, obs: i.obs ?? null })), p_pagamentos: pagamentos, p_telefone: telefone || null, p_nome: nome || null, p_desconto: desconto || 0, p_servico: servico || 0, p_couvert: couvert || 0 });
+        const r = await supabase!.rpc("venda_balcao", {
+          p_store: d.loja.id,
+          p_itens: itens.map((i) => ({ produto: i.produto, qtd: i.qtd, obs: i.obs ?? null, tamanho: i.tamanho ?? null })),
+          p_pagamentos: pagamentos,
+          p_telefone: telefone || null,
+          p_nome: nome || null,
+          p_desconto: desconto || 0,
+          p_servico: servico || 0,
+          p_couvert: couvert || 0,
+        });
         await carregar();
         if (r.error) return { erro: msg(r.error)! };
         const x = r.data as { numero: number; total: number; troco: number };

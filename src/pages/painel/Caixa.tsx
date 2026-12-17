@@ -4,6 +4,7 @@ import { LancarPrejuizo } from "./Prejuizo";
 import { brl, type Pedido, type Produto } from "../../data/mock";
 import { SLUG, supabase, useDados } from "../../data/dados";
 import { imprimirComanda } from "../../components/comanda";
+import { opcoesDeVenda, serveHoje, type OpcaoVenda } from "../../lib/canal";
 import { registrarVendaDemo, useCaixa, type Pendencias, type Forma, type ItemVenda, type Resumo, type Sessao } from "../../data/caixa";
 import { useSalao, type Pagamento } from "../../data/salao";
 import { Foto } from "../../components/Foto";
@@ -109,7 +110,9 @@ function Vender({ c }: { c: ReturnType<typeof useCaixa> }) {
   const [cobradas, setCobradas] = useState<{ chave: string; refs: Record<number, string> }>({ chave: "", refs: {} });
   const [cobrando, setCobrando] = useState<number | null>(null);
 
-  const lista = d.cardapio.filter((p) => (busca ? p.nome.toLowerCase().includes(busca.toLowerCase()) : p.cat === cat));
+  // o balcão vende os dois cardápios (salão e delivery), mas só o que serve hoje
+  const CARD = useMemo(() => d.cardapio.filter((p) => serveHoje(p)), [d.cardapio]);
+  const lista = CARD.filter((p) => (busca ? p.nome.toLowerCase().includes(busca.toLowerCase()) : p.cat === cat)).flatMap((p) => opcoesDeVenda(p, "balcao"));
   const linhas = Object.values(itens);
   const sub = r2(linhas.reduce((a, i) => a + i.preco * i.qtd, 0));
   const servico = r2((sub * servicoPct) / 100);
@@ -164,12 +167,22 @@ function Vender({ c }: { c: ReturnType<typeof useCaixa> }) {
       });
   }
 
-  const mais = (p: Produto, n: number) =>
+  const mais = (o: OpcaoVenda, n: number) =>
     setItens((c) => {
-      const q = Math.max(0, (c[p.id]?.qtd ?? 0) + n);
+      const q = Math.max(0, (c[o.chave]?.qtd ?? 0) + n);
       const novo = { ...c };
-      if (q === 0) delete novo[p.id];
-      else novo[p.id] = { produto: p.id, nome: p.nome, preco: p.promo ?? p.preco, qtd: q, obs: c[p.id]?.obs };
+      if (q === 0) delete novo[o.chave];
+      else novo[o.chave] = { produto: o.p.id, nome: o.nome, preco: o.preco, qtd: q, obs: c[o.chave]?.obs, tamanho: o.tamanho };
+      return novo;
+    });
+  const maisLinha = (chave: string, n: number) =>
+    setItens((c) => {
+      const atual = c[chave];
+      if (!atual) return c;
+      const q = Math.max(0, atual.qtd + n);
+      const novo = { ...c };
+      if (q === 0) delete novo[chave];
+      else novo[chave] = { ...atual, qtd: q };
       return novo;
     });
   const limpar = () => {
@@ -222,24 +235,28 @@ function Vender({ c }: { c: ReturnType<typeof useCaixa> }) {
         </label>
         {!busca && (
           <div className="scroll-thin mt-3 flex gap-2 overflow-x-auto pb-1">
-            {d.categorias.map((x) => (
-              <button key={x} onClick={() => setCat(x)} aria-pressed={cat === x} className={`shrink-0 rounded-full px-4 py-2 text-[14px] font-semibold ${cat === x ? "bg-papel text-carvao" : "border border-linha text-areia"}`}>
-                {x}
-              </button>
-            ))}
+            {d.categorias
+              .filter((x) => CARD.some((p) => p.cat === x))
+              .map((x) => (
+                <button key={x} onClick={() => setCat(x)} aria-pressed={cat === x} className={`shrink-0 rounded-full px-4 py-2 text-[14px] font-semibold ${cat === x ? "bg-papel text-carvao" : "border border-linha text-areia"}`}>
+                  {x}
+                </button>
+              ))}
           </div>
         )}
         <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-          {lista.map((p) => {
-            const q = itens[p.id]?.qtd ?? 0;
+          {lista.map((o) => {
+            const p = o.p;
+            const q = itens[o.chave]?.qtd ?? 0;
             return (
-              <li key={p.id}>
-                <button disabled={p.esgotado} onClick={() => mais(p, 1)} className={`relative w-full overflow-hidden rounded-2xl border-2 bg-forno text-left transition active:scale-[.98] disabled:opacity-40 ${q ? "border-brasa" : "border-linha hover:border-areia"}`}>
+              <li key={o.chave}>
+                <button disabled={p.esgotado} onClick={() => mais(o, 1)} className={`relative w-full overflow-hidden rounded-2xl border-2 bg-forno text-left transition active:scale-[.98] disabled:opacity-40 ${q ? "border-brasa" : "border-linha hover:border-areia"}`}>
                   <Foto nome={p.nome} arte={p.arte} url={p.foto} className="h-24 w-full" />
                   {q > 0 && <span className="tabular absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-brasa font-bold text-carvao">{q}</span>}
+                  {o.rotulo && <span className="absolute left-2 top-2 rounded-lg bg-papel px-2 py-0.5 text-[13px] font-extrabold text-carvao">{o.rotulo}</span>}
                   <span className="block p-2.5">
                     <span className="block truncate text-[14px] font-semibold">{p.nome}</span>
-                    <span className="tabular text-[14px] text-areia">{p.esgotado ? "Acabou" : brl(p.promo ?? p.preco)}</span>
+                    <span className="tabular text-[14px] text-areia">{p.esgotado ? "Acabou" : brl(o.preco)}</span>
                   </span>
                 </button>
               </li>
@@ -262,38 +279,20 @@ function Vender({ c }: { c: ReturnType<typeof useCaixa> }) {
             <p className="mt-3 rounded-2xl border border-dashed border-linha p-6 text-center text-[14px] text-areia">Toque nos produtos para montar a venda.</p>
           ) : (
             <ul className="mt-2 divide-y divide-linha">
-              {linhas.map((i) => (
-                <li key={i.produto} className="py-2">
+              {Object.entries(itens).map(([chave, i]) => (
+                <li key={chave} className="py-2">
                   <div className="flex items-center gap-2">
                     <span className="min-w-0 flex-1 truncate text-[15px]">{i.nome}</span>
-                    <button
-                      onClick={() =>
-                        mais(
-                          d.cardapio.find((p) => p.id === i.produto)!,
-                          -1,
-                        )
-                      }
-                      aria-label={`Tirar ${i.nome}`}
-                      className="grid h-7 w-7 place-items-center rounded-full bg-grafite"
-                    >
+                    <button onClick={() => maisLinha(chave, -1)} aria-label={`Tirar ${i.nome}`} className="grid h-7 w-7 place-items-center rounded-full bg-grafite">
                       <Minus className="h-3.5 w-3.5" />
                     </button>
                     <span className="tabular w-5 text-center font-semibold">{i.qtd}</span>
-                    <button
-                      onClick={() =>
-                        mais(
-                          d.cardapio.find((p) => p.id === i.produto)!,
-                          1,
-                        )
-                      }
-                      aria-label={`Mais ${i.nome}`}
-                      className="grid h-7 w-7 place-items-center rounded-full bg-grafite"
-                    >
+                    <button onClick={() => maisLinha(chave, 1)} aria-label={`Mais ${i.nome}`} className="grid h-7 w-7 place-items-center rounded-full bg-grafite">
                       <Plus className="h-3.5 w-3.5" />
                     </button>
                     <span className="tabular w-20 text-right font-semibold">{brl(i.preco * i.qtd)}</span>
                   </div>
-                  <input value={i.obs ?? ""} onChange={(e) => setItens((c) => ({ ...c, [i.produto]: { ...c[i.produto], obs: e.target.value } }))} placeholder="Observação para a cozinha" aria-label={`Observação de ${i.nome}`} className="mt-1 w-full rounded-lg border border-linha bg-carvao px-2 py-1 text-[13px]" />
+                  <input value={i.obs ?? ""} onChange={(e) => setItens((c) => ({ ...c, [chave]: { ...c[chave], obs: e.target.value } }))} placeholder="Observação para a cozinha" aria-label={`Observação de ${i.nome}`} className="mt-1 w-full rounded-lg border border-linha bg-carvao px-2 py-1 text-[13px]" />
                 </li>
               ))}
             </ul>

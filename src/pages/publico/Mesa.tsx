@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ArrowLeft, Bell, Check, Minus, Plus, Receipt, ShoppingBag, X } from "lucide-react";
-import { brl, type Produto } from "../../data/mock";
+import { brl } from "../../data/mock";
 import { useDados } from "../../data/dados";
 import { useMesaPublica, type StatusItem } from "../../data/salao";
 import { Foto, FOTOS } from "../../components/Foto";
 import { Brasinha } from "../../components/Logo";
+import { doCanal, opcoesDeVenda, type OpcaoVenda } from "../../lib/canal";
 
 // Mesa aberta pelo QR (?mesa=7). Na demonstração, o painel escolhe a mesa pelo botão "Ver QR do cliente".
 let mesaEscolhida = 12;
@@ -25,20 +26,24 @@ export function Mesa() {
   const d = useDados();
   const [numero] = useState(lerMesa);
   const m = useMesaPublica(numero);
-  const [cat, setCat] = useState(d.categorias[0] ?? "");
-  const [sacola, setSacola] = useState<Record<string, { p: Produto; qtd: number }>>({});
+  // o QR da mesa mostra o cardápio salão (o que é do salão ou dos dois, e serve hoje)
+  const CARD = useMemo(() => doCanal(d.cardapio, d.catCanal, "salao"), [d.cardapio, d.catCanal]);
+  const CATS = d.categorias.filter((c) => CARD.some((p) => p.cat === c));
+  const [catEsc, setCat] = useState("");
+  const cat = CATS.includes(catEsc) ? catEsc : (CATS[0] ?? "");
+  const [sacola, setSacola] = useState<Record<string, { o: OpcaoVenda; qtd: number }>>({});
   const [verSacola, setVerSacola] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const [verConta, setVerConta] = useState(false);
   const qtd = Object.values(sacola).reduce((s, x) => s + x.qtd, 0);
-  const totalSacola = Object.values(sacola).reduce((s, x) => s + x.qtd * (x.p.promo ?? x.p.preco), 0);
+  const totalSacola = Object.values(sacola).reduce((s, x) => s + x.qtd * x.o.preco, 0);
   const consumo = (m.dados?.itens ?? []).filter((i) => i.status !== "aguardando").reduce((s, i) => s + i.qtd * i.unit, 0);
-  const mais = (p: Produto, n: number) =>
+  const mais = (o: OpcaoVenda, n: number) =>
     setSacola((c) => {
-      const q = Math.max(0, (c[p.id]?.qtd ?? 0) + n);
+      const q = Math.max(0, (c[o.chave]?.qtd ?? 0) + n);
       const novo = { ...c };
-      if (q === 0) delete novo[p.id];
-      else novo[p.id] = { p, qtd: q };
+      if (q === 0) delete novo[o.chave];
+      else novo[o.chave] = { o, qtd: q };
       return novo;
     });
   const avisar = (t: string) => {
@@ -96,46 +101,64 @@ export function Mesa() {
           </button>
         </div>
 
-        <nav className="scroll-thin sticky top-0 z-10 mt-4 flex gap-2 overflow-x-auto bg-[#fffaf2] px-4 py-2" aria-label="Categorias">
-          {d.categorias.filter((c) => d.cardapio.some((p) => p.cat === c)).map((c) => (
+        <p className="px-4 pt-5 font-display text-[20px] font-extrabold">Cardápio salão</p>
+        <nav className="scroll-thin sticky top-0 z-10 mt-1 flex gap-2 overflow-x-auto bg-[#fffaf2] px-4 py-2" aria-label="Categorias">
+          {CATS.map((c) => (
             <button key={c} onClick={() => setCat(c)} aria-pressed={cat === c} className={`shrink-0 rounded-full px-4 py-2 text-[14px] font-semibold ${cat === c ? "bg-carvao text-papel" : "bg-[#efe3d3]"}`}>
               {c}
             </button>
           ))}
         </nav>
         <ul className="space-y-3 px-4 pt-2">
-          {d.cardapio
-            .filter((p) => p.cat === cat)
-            .map((p) => {
-              const q = sacola[p.id]?.qtd ?? 0;
+          {CARD.filter((p) => p.cat === cat).map((p) => {
+            const ops = opcoesDeVenda(p, "salao");
+            const contador = (o: OpcaoVenda) => {
+              const q = sacola[o.chave]?.qtd ?? 0;
               return (
-                <li key={p.id} className={`flex gap-3 rounded-2xl bg-white p-3 shadow-[0_1px_0_#efe3d3] ${p.esgotado ? "opacity-50" : ""}`}>
-                  <Foto nome={p.nome} arte={p.arte} url={p.foto} className="h-20 w-20 shrink-0 rounded-xl" />
-                  <div className="min-w-0 flex-1">
-                    <p className="font-semibold leading-tight">{p.nome}</p>
-                    <p className="mt-0.5 line-clamp-2 text-[13px] text-[#6b5a4c]">{p.desc}</p>
-                    <div className="mt-1.5 flex items-center justify-between">
-                      <span className="tabular font-bold">{p.esgotado ? "Acabou hoje" : brl(p.promo ?? p.preco)}</span>
-                      {!p.esgotado && (
-                        <span className="flex items-center gap-1.5">
-                          {q > 0 && (
-                            <>
-                              <button onClick={() => mais(p, -1)} aria-label={`Tirar ${p.nome}`} className="grid h-8 w-8 place-items-center rounded-full bg-[#efe3d3]">
-                                <Minus className="h-4 w-4" />
-                              </button>
-                              <span className="tabular w-4 text-center font-bold">{q}</span>
-                            </>
-                          )}
-                          <button onClick={() => mais(p, 1)} aria-label={`Adicionar ${p.nome}`} className="grid h-8 w-8 place-items-center rounded-full bg-brasa text-carvao">
-                            <Plus className="h-4 w-4" />
-                          </button>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </li>
+                <span className="flex items-center gap-1.5">
+                  {q > 0 && (
+                    <>
+                      <button onClick={() => mais(o, -1)} aria-label={`Tirar ${o.nome}`} className="grid h-8 w-8 place-items-center rounded-full bg-[#efe3d3]">
+                        <Minus className="h-4 w-4" />
+                      </button>
+                      <span className="tabular w-4 text-center font-bold">{q}</span>
+                    </>
+                  )}
+                  <button onClick={() => mais(o, 1)} aria-label={`Adicionar ${o.nome}`} className="grid h-8 w-8 place-items-center rounded-full bg-brasa text-carvao">
+                    <Plus className="h-4 w-4" />
+                  </button>
+                </span>
               );
-            })}
+            };
+            return (
+              <li key={p.id} className={`flex gap-3 rounded-2xl bg-white p-3 shadow-[0_1px_0_#efe3d3] ${p.esgotado ? "opacity-50" : ""}`}>
+                <Foto nome={p.nome} arte={p.arte} url={p.foto} className="h-20 w-20 shrink-0 rounded-xl" />
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold leading-tight">{p.nome}</p>
+                  <p className="mt-0.5 line-clamp-2 text-[13px] text-[#6b5a4c]">{p.desc}</p>
+                  {p.esgotado ? (
+                    <p className="mt-1.5 font-bold">Acabou hoje</p>
+                  ) : ops.length === 1 && !ops[0].rotulo ? (
+                    <div className="mt-1.5 flex items-center justify-between">
+                      <span className="tabular font-bold">{brl(ops[0].preco)}</span>
+                      {contador(ops[0])}
+                    </div>
+                  ) : (
+                    <ul className="mt-1.5 space-y-1.5">
+                      {ops.map((o) => (
+                        <li key={o.chave} className="flex items-center justify-between gap-2">
+                          <span className="tabular text-[14px]">
+                            <b>{o.rotulo}</b> {brl(o.preco)}
+                          </span>
+                          {contador(o)}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       </div>
 
@@ -162,18 +185,18 @@ export function Mesa() {
             {verSacola ? (
               <>
                 <ul className="mt-3 divide-y divide-[#efe3d3]">
-                  {Object.values(sacola).map(({ p, qtd: q }) => (
-                    <li key={p.id} className="flex justify-between py-2.5">
+                  {Object.values(sacola).map(({ o, qtd: q }) => (
+                    <li key={o.chave} className="flex justify-between py-2.5">
                       <span>
-                        {q}x {p.nome}
+                        {q}x {o.nome}
                       </span>
-                      <span className="tabular">{brl(q * (p.promo ?? p.preco))}</span>
+                      <span className="tabular">{brl(q * o.preco)}</span>
                     </li>
                   ))}
                 </ul>
                 <button
                   onClick={async () => {
-                    const r = await m.pedir(Object.values(sacola).map(({ p, qtd: q }) => ({ produto: p.id, nome: p.nome, preco: p.promo ?? p.preco, qtd: q })));
+                    const r = await m.pedir(Object.values(sacola).map(({ o, qtd: q }) => ({ produto: o.p.id, nome: o.nome, preco: o.preco, qtd: q, tamanho: o.tamanho })));
                     if (r) return avisar(r);
                     setSacola({});
                     setVerSacola(false);
@@ -211,7 +234,9 @@ export function Mesa() {
                     </p>
                     {(m.dados?.couvert ?? 0) > 0 && (
                       <p className="flex justify-between">
-                        <span>Couvert ({m.dados?.pessoas ?? 1} × {brl(m.dados?.couvert ?? 0)})</span>
+                        <span>
+                          Couvert ({m.dados?.pessoas ?? 1} × {brl(m.dados?.couvert ?? 0)})
+                        </span>
                         <span className="tabular">{brl((m.dados?.couvert ?? 0) * (m.dados?.pessoas ?? 1))}</span>
                       </p>
                     )}
