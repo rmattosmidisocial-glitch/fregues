@@ -52,3 +52,33 @@ describe("cardápio salão × delivery", () => {
     expect(textoDias([])).toBe("");
   });
 });
+
+describe("tamanho do jeito antigo", () => {
+  it("complemento Tamanho com valor a mais vira tamanhos com preço cheio", async () => {
+    const { normalizarTamanhos } = await import("../src/lib/canal");
+    const r = normalizarTamanhos(
+      [
+        { nome: "Acompanha", min: 1, max: 1, itens: [{ nome: "Fritas", preco: 0 }] },
+        {
+          nome: "Tamanho",
+          min: 1,
+          max: 1,
+          itens: [
+            { nome: "M", preco: 0 },
+            { nome: "G", preco: 4 },
+          ],
+        },
+      ],
+      16,
+    );
+    expect(r[0]).toMatchObject({
+      nome: "Tamanho",
+      tamanho: true,
+      itens: [
+        { nome: "M", preco: 16 },
+        { nome: "G", preco: 20 },
+      ],
+    });
+    expect(r[1].nome).toBe("Acompanha");
+  });
+});

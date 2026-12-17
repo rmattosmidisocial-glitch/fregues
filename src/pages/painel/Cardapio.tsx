@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Camera, Copy, FolderCog, ImageUp, Moon, Plus, Search, Sun, Trash2, X } from "lucide-react";
 import { brl, type Canal, type Grupo, type Produto } from "../../data/mock";
-import { DIAS_CURTOS, NOME_CANAL, grupoTamanho, textoDias, textoTamanhos } from "../../lib/canal";
+import { DIAS_CURTOS, NOME_CANAL, grupoTamanho, normalizarTamanhos, textoDias, textoTamanhos } from "../../lib/canal";
 import { supabase, useDados, type ProdutoEdit } from "../../data/dados";
 import { Foto } from "../../components/Foto";
 import { useToast } from "../../components/ui";
@@ -405,8 +405,10 @@ function EditorProduto({ produto, categoriaInicial, canalNovo, fechar, avisar }:
   const [foto, setFoto] = useState(produto?.foto);
   const [maisPedido, setMaisPedido] = useState(produto?.maisPedido ?? false);
   const [aVenda, setAVenda] = useState(!(produto?.esgotado ?? false));
-  const [grupos, setGrupos] = useState<GrupoForm[]>((produto?.grupos ?? []).filter((g) => !g.tamanho).map(grupoParaForm));
-  const tamIni = produto ? grupoTamanho(produto) : undefined;
+  // tamanho cadastrado do jeito antigo (complemento "Tamanho" com valor a mais) abre já como tamanhos com preço cheio
+  const gruposIni = produto ? normalizarTamanhos(produto.grupos ?? [], produto.preco) : [];
+  const [grupos, setGrupos] = useState<GrupoForm[]>(gruposIni.filter((g) => !g.tamanho).map(grupoParaForm));
+  const tamIni = grupoTamanho({ grupos: gruposIni });
   const [tamanhos, setTamanhos] = useState<{ nome: string; preco: string }[] | null>(tamIni ? tamIni.itens.map((o) => ({ nome: o.nome, preco: precoTxt(o.preco) })) : null);
   const [temDelivery, setTemDelivery] = useState(produto?.precoDelivery != null);
   const [precoDeliv, setPrecoDeliv] = useState(precoTxt(produto?.precoDelivery));
@@ -902,7 +904,10 @@ const deIA = (r: RespostaIA): Previa[] =>
       nome: p.nome,
       desc: p.descricao ?? "",
       preco: p.preco == null ? "" : precoTxt(p.preco),
-      grupos: (p.complementos ?? []).map((g) => ({ nome: g.nome, min: g.obrigatorio ? 1 : 0, max: Math.max(1, g.max || 1), itens: g.opcoes.map((o) => ({ nome: o.nome, preco: Number(o.preco) || 0 })) })),
+      grupos: normalizarTamanhos(
+        (p.complementos ?? []).map((g) => ({ nome: g.nome, min: g.obrigatorio ? 1 : 0, max: Math.max(1, g.max || 1), itens: g.opcoes.map((o) => ({ nome: o.nome, preco: Number(o.preco) || 0 })) })),
+        Number(p.preco) || 0,
+      ),
       incluir: true,
     })),
   );
@@ -1210,7 +1215,7 @@ function ColarLista({ fechar, avisar }: { fechar: () => void; avisar: (t: string
                               {p.grupos.length > 0 && (
                                 <span className="text-brasa">
                                   {p.desc ? " · " : ""}
-                                  {p.grupos.map((g) => `${g.nome} (${g.itens.length})`).join(", ")}
+                                  {p.grupos.map((g) => (g.tamanho ? g.itens.map((o) => `${o.nome} ${brl(o.preco)}`).join(" · ") : `${g.nome} (${g.itens.length})`)).join(", ")}
                                 </span>
                               )}
                             </p>

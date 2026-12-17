@@ -69,7 +69,7 @@ const INSTRUCOES = `Você lê cardápios de restaurantes, bares, pizzarias e ham
 Regras:
 - Copie nomes e preços exatamente como estão. Não invente produto, preço nem descrição.
 - Mantenha as categorias do cardápio. Se não houver, agrupe de forma óbvia (Lanches, Bebidas...).
-- Produto com vários tamanhos (P/M/G, 300ml/500ml, broto/grande): preço = o menor; crie o complemento "Tamanho" obrigatório, max 1, com cada tamanho e a DIFERENÇA de preço em relação ao menor.
+- Produto com vários tamanhos (P/M/G, 300ml/500ml, broto/grande): preço = o menor; crie o complemento chamado exatamente "Tamanho", obrigatório, max 1, com cada tamanho e a DIFERENÇA de preço em relação ao menor (o sistema transforma em tamanhos com preço cheio). Se o produto só tem um tamanho, não crie o complemento: use o preço dele.
 - Lista de adicionais que vale para vários produtos: coloque como complemento "Adicionais" (não obrigatório) em cada produto ao qual se aplica.
 - Pizza meio a meio, combos e promoções: registre como produto normal com o preço indicado.
 - Preço ilegível: preco = null e um aviso.

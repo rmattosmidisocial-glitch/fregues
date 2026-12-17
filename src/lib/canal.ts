@@ -54,3 +54,16 @@ export function opcoesDeVenda(p: Produto, canal: "salao" | "balcao"): OpcaoVenda
   if (!g) return [{ chave: p.id, p, nome: p.nome, rotulo: "", preco: precoNoCanal(p, canal) }];
   return g.itens.map((o) => ({ chave: `${p.id}:${o.id ?? o.nome}`, p, nome: `${p.nome} ${o.nome}`, rotulo: o.nome, preco: o.preco, tamanho: o.id ?? o.nome }));
 }
+
+/**
+ * Tamanhos guardados do jeito antigo (complemento "Tamanho" com valor A MAIS, ex.: M +0, G +4)
+ * viram tamanhos de verdade, cada um com o seu preço (M R$ 16, G R$ 20).
+ */
+export function normalizarTamanhos<G extends { nome: string; min: number; max: number; tamanho?: boolean; itens: { nome: string; preco: number; id?: string }[] }>(grupos: G[], preco: number): G[] {
+  if (grupos.some((g) => g.tamanho)) return grupos;
+  const i = grupos.findIndex((g) => /tamanh/i.test(g.nome) && g.max === 1 && g.itens.length > 0);
+  if (i < 0) return grupos;
+  const g = grupos[i];
+  const tam = { ...g, nome: "Tamanho", min: 1, max: 1, tamanho: true, itens: g.itens.map((o) => ({ ...o, preco: Math.round((preco + o.preco) * 100) / 100 })) };
+  return [tam, ...grupos.filter((_, j) => j !== i)];
+}
