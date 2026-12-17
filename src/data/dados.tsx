@@ -650,11 +650,12 @@ export function DadosProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   // ---------- leitura do painel (precisa estar logado) ----------
-  const carregarPainel = useCallback(async (storeId?: string) => {
-    if (!supabase || !storeId) return;
+  const carregarPainel = useCallback(async (storeId?: string, orgId?: string) => {
+    if (!supabase || !storeId || !orgId) return;
     const desde = new Date(Date.now() - 14 * 3600 * 1000).toISOString();
     const [{ data: cp, error: e1 }, { data: ps }, { data: ords }, { data: dem }] = await Promise.all([
-      supabase.from("customer_lista").select("*").order("gasto", { ascending: false }).limit(2000),
+      // só os fregueses desta empresa (quem tem acesso a duas empresas não pode ver uma na outra)
+      supabase.from("customer_lista").select("*").eq("org_id", orgId).order("gasto", { ascending: false }).limit(2000),
       supabase.rpc("pulse_summary", { p_store: storeId }),
       supabase
         .from("orders")
@@ -849,17 +850,17 @@ export function DadosProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!supabase || !sessao || !loja.id) return;
-    carregarPainel(loja.id);
+    carregarPainel(loja.id, loja.org_id);
     const canal = supabase
       .channel("pedidos-" + loja.id)
-      .on("postgres_changes", { event: "*", schema: "public", table: "orders", filter: `store_id=eq.${loja.id}` }, () => carregarPainel(loja.id))
+      .on("postgres_changes", { event: "*", schema: "public", table: "orders", filter: `store_id=eq.${loja.id}` }, () => carregarPainel(loja.id, loja.org_id))
       .subscribe();
-    const t = setInterval(() => carregarPainel(loja.id), 60000);
+    const t = setInterval(() => carregarPainel(loja.id, loja.org_id), 60000);
     return () => {
       supabase.removeChannel(canal);
       clearInterval(t);
     };
-  }, [sessao, loja.id, carregarPainel]);
+  }, [sessao, loja.id, loja.org_id, carregarPainel]);
 
   // ---------- ações ----------
   const acoes: Dados["acoes"] = useMemo(
@@ -1028,7 +1029,7 @@ export function DadosProvider({ children }: { children: React.ReactNode }) {
           if (error) return { erro: error.message, n: total };
           total += Number(data ?? 0);
         }
-        await carregarPainel(loja.id);
+        await carregarPainel(loja.id, loja.org_id);
         return { n: total };
       },
       async editarFregues(id, c) {
