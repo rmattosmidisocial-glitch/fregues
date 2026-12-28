@@ -4,7 +4,7 @@ declare
   r jsonb := '{}'; v_store uuid; v_prod uuid; v_res jsonb; i int; v_ok int := 0; v_msg text; v_mesa int;
 begin
   select id into v_store from stores where slug = 'rede-teste-tijuca';
-  update stores set demonstracao = false, aberta = true, publicada = true, retirada_ativa = true, aceita_dinheiro = true where id = v_store;
+  update stores set demonstracao = false, horarios = null, pausa_ate = null, aberta = true, publicada = true, retirada_ativa = true, aceita_dinheiro = true where id = v_store;
   select p.id into v_prod from products p join categories c on c.id = p.category_id
    where p.store_id = v_store and not p.esgotado and c.canal <> 'salao' and p.dias is null
      and not exists (select 1 from option_groups g where g.product_id = p.id and (g.tamanho or g.min > 0)) limit 1;
