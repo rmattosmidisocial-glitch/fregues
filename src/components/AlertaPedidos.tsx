@@ -1,7 +1,7 @@
 // Aviso de pedido novo em qualquer tela do painel: o sino toca a cada poucos segundos
 // enquanto houver pedido esperando ser aceito, e só para quando todos forem aceitos.
-import { useEffect, useRef } from "react";
-import { BellRing } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { BellRing, AlertTriangle } from "lucide-react";
 import { useDados } from "../data/dados";
 import { usePref } from "../data/prefs";
 import { tocarSino } from "../lib/sino";
@@ -55,5 +55,29 @@ export function AlertaPedidos() {
         <span className="block text-[12px] font-normal">Toque para ver e aceitar</span>
       </span>
     </a>
+  );
+}
+
+/** Rajada de pedidos pelo link (mais de 15 em 5 minutos): não bloqueia nada, só pede para a loja conferir antes de preparar. */
+export function AlertaRajada() {
+  const d = useDados();
+  const [fechadoAte, setFechadoAte] = useState(0);
+  const [agora, setAgora] = useState(() => Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setAgora(Date.now()), 30000);
+    return () => window.clearInterval(t);
+  }, []);
+  const recentes = d.pedidos.filter((p) => !p.modo.startsWith("Mesa") && p.criadoEm && agora - new Date(p.criadoEm).getTime() < 5 * 60000);
+  if (d.modo !== "real" || recentes.length <= 15 || agora < fechadoAte) return null;
+  return (
+    <div role="alert" className="fixed inset-x-3 top-3 z-50 mx-auto flex max-w-xl items-start gap-3 rounded-2xl bg-[#fcefd9] px-4 py-3 text-[14px] text-[#7a4600] shadow-2xl">
+      <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
+      <span className="min-w-0 flex-1">
+        <b>Chegaram {recentes.length} pedidos em 5 minutos.</b> Confira se são de verdade antes de preparar (mesmo nome, endereço estranho, telefone que não atende).
+      </span>
+      <button onClick={() => setFechadoAte(Date.now() + 10 * 60000)} className="shrink-0 rounded-lg px-2 py-1 font-semibold underline">
+        Ok
+      </button>
+    </div>
   );
 }

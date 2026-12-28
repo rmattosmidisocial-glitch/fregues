@@ -1,6 +1,6 @@
 // "Esqueci minha senha": manda por e-mail um link de uso único (vale 1 hora).
 import crypto from "node:crypto";
-import { SUPA_URL, rpcServidor, erroServidor } from "../../_lib/base.js";
+import { SUPA_URL, rpcServidor, erroServidor, ipDe, dentroDoLimite } from "../../_lib/base.js";
 import { emailConfigurado, enviarEmail } from "../../_lib/email.js";
 
 const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -9,8 +9,13 @@ export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "POST") return res.status(405).json({ erro: "Use POST" });
   if (!emailConfigurado()) return res.status(200).json({ enviado: false, motivo: "sem_email" });
-  const em = String((req.body || {}).email || "").trim().toLowerCase();
+  const em = String((req.body || {}).email || "")
+    .trim()
+    .toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return res.status(400).json({ erro: "Informe um e-mail válido." });
+  // freio: até 3 pedidos por e-mail e 10 por conexão a cada hora (a resposta continua a mesma)
+  const ip = ipDe(req);
+  if (!(await dentroDoLimite(`esqueci:${em}`, 3, 60)) || (ip && !(await dentroDoLimite(`esqueci-ip:${ip}`, 10, 60)))) return res.status(200).json({ enviado: true });
   try {
     const ja = (await rpcServidor("usuario_por_email", { p_email: em })) || [];
     if (ja.length && !ja[0].admin) {

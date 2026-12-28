@@ -4,8 +4,9 @@ import email from "../_rotas/conta/email.js";
 import equipe from "../_rotas/conta/equipe.js";
 import esqueci from "../_rotas/conta/esqueci.js";
 import redefinir from "../_rotas/conta/redefinir.js";
+import csp from "../_rotas/conta/csp.js";
 
-const ROTAS = { email, equipe, esqueci, redefinir };
+const ROTAS = { email, equipe, esqueci, redefinir, csp };
 
 export default async function handler(req, res) {
   const r = ROTAS[req.query.acao];

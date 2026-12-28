@@ -1,5 +1,5 @@
 // Formulário "Quero testar" do site (usefregues.com.br): vira um contato no CRM do Admin.
-import { corpoJson, rpcServidor, erroServidor } from "../../_lib/base.js";
+import { corpoJson, rpcServidor, erroServidor, ipDe, dentroDoLimite } from "../../_lib/base.js";
 
 const ORIGENS = ["https://usefregues.com.br", "https://www.usefregues.com.br", "https://fregues-site.vercel.app", "http://localhost:5191"];
 
@@ -17,6 +17,8 @@ export default async function handler(req, res) {
   const b = corpoJson(req);
   // campo escondido: robô preenche, gente não vê
   if (b.site) return res.status(200).json({ ok: true });
+  const ip = ipDe(req);
+  if (ip && !(await dentroDoLimite(`lead:${ip}`, 3, 60))) return res.status(429).json({ erro: "Você já mandou seus dados. A gente chama você no WhatsApp em breve." });
   const txt = (v, n) => String(v ?? "").slice(0, n);
   try {
     await rpcServidor("lead_do_site", { p_loja: txt(b.loja, 120), p_responsavel: txt(b.responsavel, 120), p_telefone: txt(b.telefone, 30), p_email: txt(b.email, 160), p_bairro: txt(b.bairro, 120), p_mensagem: txt(b.mensagem, 1000) });

@@ -40,7 +40,7 @@ import { MarcaDagua } from "../../components/MarcaDagua";
 import { ImpressaoAutomatica } from "../../components/ImpressaoAutomatica";
 import { usePref } from "../../data/prefs";
 import { Ajuda } from "./Ajuda";
-import { AlertaPedidos } from "../../components/AlertaPedidos";
+import { AlertaPedidos, AlertaRajada } from "../../components/AlertaPedidos";
 import { BloqueadoNoPlano } from "../../components/Plano";
 import type { Modulo } from "../../data/dados";
 
@@ -353,6 +353,7 @@ export function PainelLayout({ rota }: { rota: Rota }) {
       <MarcaDagua />
       {imprimirAuto && <ImpressaoAutomatica />}
       {!emCentral && (!restrito || restrito.includes("pedidos")) && d.papel !== "entregador" && <AlertaPedidos />}
+      {!emCentral && (!restrito || restrito.includes("pedidos")) && <AlertaRajada />}
       {ajuda && <Ajuda fechar={() => setAjuda(false)} tela={ITENS.find((i) => i.rota === rota)?.rotulo ?? String(rota)} />}
       <aside className="tema-escuro sticky top-0 z-[2] hidden h-screen flex-col bg-forno px-4 py-5 md:flex">
         <a href="#painel" aria-label="Freguês, início do painel" className="px-2">

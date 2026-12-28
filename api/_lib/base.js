@@ -6,7 +6,10 @@ const ANON = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY
 const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY;
 // limpa erros comuns de colagem: espaço, quebra de linha, aspas e o "$" do começo que some ao copiar
 const ASAAS_KEY = (() => {
-  const k = (process.env.ASAAS_API_KEY || "").trim().replace(/^["']|["']$/g, "").trim();
+  const k = (process.env.ASAAS_API_KEY || "")
+    .trim()
+    .replace(/^["']|["']$/g, "")
+    .trim();
   if (!k) return undefined;
   return k.startsWith("aact_") ? "$" + k : k;
 })();
@@ -158,5 +161,22 @@ export async function erroServidor(rota, e) {
     await rpcServidor("registrar_erro", { p_origem: "servidor", p_mensagem: String(e?.message || e || "erro").slice(0, 500), p_pilha: String(e?.stack || "").slice(0, 2000), p_rota: rota });
   } catch {
     /* sem monitor, segue */
+  }
+}
+
+// IP de quem chamou (atrás da Vercel)
+export function ipDe(req) {
+  const h = req.headers || {};
+  return String(h["x-real-ip"] || String(h["x-forwarded-for"] || "").split(",")[0] || "").trim() || null;
+}
+
+/** Freio contra abuso: true se ainda pode; false se passou do limite (contado no banco, vale para todas as instâncias). */
+export async function dentroDoLimite(chave, max, janelaMin) {
+  try {
+    await rpcServidor("limitar_uso", { p_chave: chave, p_max: max, p_janela_min: janelaMin });
+    return true;
+  } catch (e) {
+    if (/Muitas tentativas/.test(String(e?.message || ""))) return false;
+    return true; // sem banco não trava o cliente
   }
 }
