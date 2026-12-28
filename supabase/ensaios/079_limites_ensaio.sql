@@ -24,7 +24,7 @@ begin
 
   -- 2) telefones diferentes, mesma conexão: soma 3 já feitos; até 10 passam, o 11º para
   v_ok := 0; v_msg := null;
-  for i in 1..8 loop
+  for i in 2..9 loop
     begin
       perform place_order('rede-teste-tijuca', jsonb_build_object('modo', 'retirada', 'pagamento', 'dinheiro',
         'cliente', jsonb_build_object('nome', 'Ensaio', 'telefone', '2199999' || lpad(i::text, 4, '0')), 'itens', jsonb_build_array(jsonb_build_object('product_id', v_prod, 'qtd', 1))));
